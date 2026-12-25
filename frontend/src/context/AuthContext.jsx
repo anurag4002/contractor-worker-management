@@ -21,8 +21,8 @@ export const AuthProvider = ({ children }) => {
     if (token && storedUser) {
       try {
         return JSON.parse(storedUser);
-      } catch (e) {
-        console.error('[AUTH DEBUG] Failed to parse stored user', e);
+      } catch {
+        // Ignore malformed stored user payload and fall back to null.
       }
     }
 
@@ -45,13 +45,6 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   useEffect(() => {
-    console.info('[AUTH DEBUG] AuthContext init', {
-      hasToken: !!user,
-      tokenLength: (localStorage.getItem("token") || localStorage.getItem("accessToken") || "").length,
-      tokenSource: localStorage.getItem("token") ? 'token' : localStorage.getItem("accessToken") ? 'accessToken' : localStorage.getItem("jwt") ? 'jwt' : localStorage.getItem("authToken") ? 'authToken' : null,
-      hasStoredUser: !!localStorage.getItem("user"),
-    });
-
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
