@@ -1,10 +1,6 @@
 import Joi from 'joi';
 
-/**
- * Register Validation
- * Supports both SUPER_ADMIN (first user) and TENANT_ADMIN registration
- */
-export const registerSchema = Joi.object({
+const baseRegisterFields = {
   fullName: Joi.string()
     .trim()
     .min(2)
@@ -15,15 +11,6 @@ export const registerSchema = Joi.object({
       'any.required': 'Full name is required.',
       'string.min': 'Full name must contain at least 2 characters.',
       'string.max': 'Full name cannot exceed 100 characters.',
-    }),
-
-  email: Joi.string()
-    .email()
-    .required()
-    .messages({
-      'string.empty': 'Email is required.',
-      'any.required': 'Email is required.',
-      'string.email': 'Please enter a valid email address.',
     }),
 
   mobileNumber: Joi.string()
@@ -101,7 +88,47 @@ export const registerSchema = Joi.object({
     .messages({
       'any.only': 'Billing cycle must be MONTHLY or YEARLY.',
     }),
+};
+
+/**
+ * Register Validation
+ * Supports both SUPER_ADMIN (first user) and TENANT_ADMIN registration
+ */
+export const registerSchema = Joi.object({
+  ...baseRegisterFields,
+
+  email: Joi.string()
+    .email()
+    .required()
+    .messages({
+      'string.empty': 'Email is required.',
+      'any.required': 'Email is required.',
+      'string.email': 'Please enter a valid email address.',
+    }),
 });
+
+/**
+ * Google-assisted Contractor Registration Validation
+ * Email, googleId, verification status, role, and tenant are strictly derived
+ * server-side from the verified Google token and registration rules.
+ */
+export const googleRegisterSchema = Joi.object({
+  credential: Joi.string()
+    .trim()
+    .required()
+    .messages({
+      'string.base': 'Google credential must be a string.',
+      'string.empty': 'Google credential is required.',
+      'any.required': 'Google credential is required.',
+    }),
+
+  ...baseRegisterFields,
+
+  companyName: baseRegisterFields.companyName.required().messages({
+    'string.empty': 'Company name is required.',
+    'any.required': 'Company name is required.',
+  }),
+}).unknown(false);
 
 /**
  * Login Validation

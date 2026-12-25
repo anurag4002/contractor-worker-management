@@ -119,36 +119,143 @@ class AuthService {
   }
 
   /**
-   * Register TENANT_ADMIN (creates new tenant + tenant admin user)
+   * Register TENANT_ADMIN using verified Google identity.
+   * Email and googleId are strictly sourced from the verified Google ID token.
    */
-  async _registerTenantAdmin({
-    fullName,
-    email,
-    mobileNumber,
-    username,
-    password,
-    companyName,
-    address,
-    city,
-    district,
-    state,
-    pincode,
-    billingCycle,
-  }) {
-    logger.info('[REGISTER] Starting tenant admin registration', {
-      email,
+  async googleRegister(registerData) {
+    const {
+      credential,
+      fullName,
+      mobileNumber,
       username,
+      password,
+      companyName,
+      address,
+      city,
+      district,
+      state,
+      pincode,
+      billingCycle,
+    } = registerData;
+
+    const googleUser = await verifyGoogleToken(credential);
+    const verifiedEmail = googleUser.email.trim().toLowerCase();
+
+    return this._registerTenantAdmin(
+      {
+        fullName,
+        email: verifiedEmail,
+        mobileNumber,
+        username,
+        password,
+        companyName,
+        address,
+        city,
+        district,
+        state,
+        pincode,
+        billingCycle,
+      },
+      {
+        googleId: googleUser.googleId,
+        isEmailVerified: true,
+        allowRoleRepair: false,
+      }
+    );
+  }
+
+  /**
+   * Map MongoDB duplicate key errors to controlled 409 ApiError responses
+   */
+  _mapRegistrationDuplicateError(error) {
+    const keyField = error?.keyPattern
+      ? Object.keys(error.keyPattern)[0]
+      : error?.keyValue
+        ? Object.keys(error.keyValue)[0]
+        : null;
+
+    if (keyField === 'googleId') {
+      return new ApiError(
+        StatusCodes.CONFLICT,
+        'This Google account is already linked to another account.'
+      );
+    }
+
+    if (keyField === 'email') {
+      return new ApiError(StatusCodes.CONFLICT, 'Email already exists.');
+    }
+
+    if (keyField === 'mobileNumber') {
+      return new ApiError(StatusCodes.CONFLICT, 'Mobile number already exists.');
+    }
+
+    if (keyField === 'username') {
+      return new ApiError(StatusCodes.CONFLICT, 'Username already exists.');
+    }
+
+    return new ApiError(
+      StatusCodes.CONFLICT,
+      'Email, mobile number, username, or Google account already exists.'
+    );
+  }
+
+  /**
+   * Register TENANT_ADMIN (creates new tenant + tenant admin user + trial subscription atomically)
+   */
+  async _registerTenantAdmin(
+    {
+      fullName,
+      email,
+      mobileNumber,
+      username,
+      password,
+      companyName,
+      address,
+      city,
+      district,
+      state,
+      pincode,
+      billingCycle,
+    },
+    internalOptions = {}
+  ) {
+    const {
+      googleId = undefined,
+      isEmailVerified = false,
+      allowRoleRepair = true,
+    } = internalOptions;
+
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : email;
+    const normalizedUsername =
+      typeof username === 'string' && username.trim() !== ''
+        ? username.trim().toLowerCase()
+        : undefined;
+
+    logger.info('[REGISTER] Starting tenant admin registration', {
+      email: normalizedEmail,
+      username: normalizedUsername,
       companyName,
       districtProvided: district !== undefined && district !== null && district !== '',
+      isGoogleRegistration: Boolean(googleId),
     });
 
     if (!companyName) {
       throw new ApiError(StatusCodes.BAD_REQUEST, 'Company name is required for tenant registration.');
     }
 
-    const existingEmail = await authRepository.findByEmail(email);
+    if (googleId) {
+      const existingGoogleUser = await authRepository.findByGoogleId(googleId);
+      if (existingGoogleUser) {
+        throw new ApiError(
+          StatusCodes.CONFLICT,
+          'This Google account is already linked to another account.'
+        );
+      }
+    }
+
+    const existingEmail = await authRepository.findByEmail(normalizedEmail);
     if (existingEmail) {
-      logger.warn('[REGISTER] Duplicate email', { email });
+      logger.warn('[REGISTER] Duplicate email', { email: normalizedEmail });
       throw new ApiError(StatusCodes.CONFLICT, 'Email already exists.');
     }
 
@@ -156,6 +263,14 @@ class AuthService {
     if (existingMobile) {
       logger.warn('[REGISTER] Duplicate mobile', { mobileNumber });
       throw new ApiError(StatusCodes.CONFLICT, 'Mobile number already exists.');
+    }
+
+    if (normalizedUsername) {
+      const existingUsername = await authRepository.findByUsername(normalizedUsername);
+      if (existingUsername) {
+        logger.warn('[REGISTER] Duplicate username', { username: normalizedUsername });
+        throw new ApiError(StatusCodes.CONFLICT, 'Username already exists.');
+      }
     }
 
     const tenantAdminRole = await authRepository.findRoleByCode('TENANT_ADMIN');
@@ -168,8 +283,9 @@ class AuthService {
     }
 
     if (
-      !tenantAdminRole.permissions ||
-      tenantAdminRole.permissions.length === 0
+      allowRoleRepair &&
+      (!tenantAdminRole.permissions ||
+        tenantAdminRole.permissions.length === 0)
     ) {
       const allPermissions = await authRepository.findAllPermissions();
       const permissionIds = allPermissions.map(
@@ -189,29 +305,34 @@ class AuthService {
     const validCycle = normalizedCycle === 'YEARLY' ? 'YEARLY' : 'MONTHLY';
 
     const session = await mongoose.startSession();
-    let tenant;
-    let createdUser;
+    let tenantDoc;
+    let createdUserDoc;
+    let createdSubscription;
 
     try {
       await session.withTransaction(async () => {
-        createdUser = await authRepository.create([{
+        const userDocument = {
           fullName,
-          email,
+          email: normalizedEmail,
           mobileNumber,
-          username,
+          ...(normalizedUsername ? { username: normalizedUsername } : {}),
           password: hashedPassword,
           role: tenantAdminRole._id,
           tenant: null,
-        }], { session });
+          ...(googleId ? { googleId, isEmailVerified: isEmailVerified === true } : {}),
+        };
+
+        const createdUsers = await authRepository.create([userDocument], { session });
+        createdUserDoc = Array.isArray(createdUsers) ? createdUsers[0] : createdUsers;
 
         logger.info('[REGISTER] User created', {
-          userId: createdUser[0]._id,
-          email: createdUser[0].email,
+          userId: createdUserDoc._id,
+          email: createdUserDoc.email,
         });
 
-        tenant = await Tenant.create([{
+        const createdTenants = await Tenant.create([{
           companyName,
-          email,
+          email: normalizedEmail,
           mobileNumber,
           address: address || null,
           city: city || null,
@@ -219,79 +340,87 @@ class AuthService {
           state: state || null,
           pincode: pincode || null,
           status: 'ACTIVE',
-          owner: createdUser[0]._id,
+          owner: createdUserDoc._id,
         }], { session });
+        tenantDoc = Array.isArray(createdTenants) ? createdTenants[0] : createdTenants;
 
         logger.info('[REGISTER] Tenant created', {
-          tenantId: tenant[0]._id,
-          companyName: tenant[0].companyName,
+          tenantId: tenantDoc._id,
+          companyName: tenantDoc.companyName,
         });
 
-        await authRepository.updateUserById(createdUser[0]._id, {
-          tenant: tenant[0]._id,
-        }, { session });
+        await authRepository.updateUserById(
+          createdUserDoc._id,
+          { tenant: tenantDoc._id },
+          { session }
+        );
 
         logger.info('[REGISTER] User updated with tenant', {
-          userId: createdUser[0]._id,
-          tenantId: tenant[0]._id,
+          userId: createdUserDoc._id,
+          tenantId: tenantDoc._id,
         });
+
+        logger.info('[REGISTER] Creating trial subscription', {
+          tenantId: tenantDoc._id,
+          billingCycle: validCycle,
+        });
+
+        createdSubscription = await subscriptionService.createTrialSubscription(
+          tenantDoc._id,
+          validCycle,
+          { session, skipNotification: true }
+        );
+
+        logger.info('[REGISTER] Trial subscription created');
       });
-
-      await session.endSession();
     } catch (error) {
-      await session.endSession();
-
       logger.error('[REGISTER] Transaction failed', {
         errorName: error.name,
         errorMessage: error.message,
         errorCode: error.code,
-        stack: error.stack,
+        statusCode: error.statusCode,
       });
 
       if (error.code === 11000) {
-        throw new ApiError(StatusCodes.CONFLICT, 'Email, mobile number, or company already exists.');
+        throw this._mapRegistrationDuplicateError(error);
       }
+
       throw error;
+    } finally {
+      await session.endSession();
+    }
+
+    try {
+      await subscriptionService.notifyTrialStarted(
+        tenantDoc._id,
+        createdSubscription
+      );
+    } catch (error) {
+      logger.error('[REGISTER] Post-commit trial notification failed', {
+        errorName: error.name,
+        errorMessage: error.message,
+        tenantId: tenantDoc._id,
+      });
     }
 
     const payload = {
-      userId: createdUser[0]._id,
-      email: createdUser[0].email,
+      userId: createdUserDoc._id,
+      email: createdUserDoc.email,
       role: tenantAdminRole.code,
-      tenantId: tenant[0]._id,
+      tenantId: tenantDoc._id,
     };
-
-    try {
-      logger.info('[REGISTER] Creating trial subscription', {
-        tenantId: tenant[0]._id,
-        billingCycle: validCycle,
-      });
-      await subscriptionService.createTrialSubscription(tenant[0]._id, validCycle);
-      logger.info('[REGISTER] Trial subscription created');
-    } catch (error) {
-      logger.error('[REGISTER] Trial subscription failed', {
-        errorName: error.name,
-        errorMessage: error.message,
-        errorCode: error.code,
-        statusCode: error.statusCode,
-        stack: error.stack,
-      });
-      if (error.statusCode !== StatusCodes.CONFLICT) {
-        throw error;
-      }
-    }
 
     const accessToken = generateAccessToken(payload);
     const refreshToken = generateRefreshToken(payload);
 
     const hashedRefreshToken = await hashPassword(refreshToken);
-    await authRepository.saveRefreshToken(createdUser[0]._id, hashedRefreshToken);
-    await authRepository.updateLastLogin(createdUser[0]._id);
+    await authRepository.saveRefreshToken(createdUserDoc._id, hashedRefreshToken);
+    await authRepository.updateLastLogin(createdUserDoc._id);
 
-    const user = await authRepository.findById(createdUser[0]._id);
+    const user = await authRepository.findById(createdUserDoc._id);
 
     return {
-      user,
+      user: this._sanitizeUser(user),
       accessToken,
       refreshToken,
     };

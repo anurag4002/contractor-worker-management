@@ -1,11 +1,15 @@
 import Subscription from '../models/Subscription.js';
 
 class SubscriptionRepository {
-  async create(subscriptionData) {
+  async create(subscriptionData, options) {
+    if (options) {
+      return await Subscription.create(subscriptionData, options);
+    }
+
     return await Subscription.create(subscriptionData);
   }
 
-  async findById(subscriptionId, tenantId = null) {
+  async findById(subscriptionId, tenantId = null, options = {}) {
     const query = {
       _id: subscriptionId,
       isDeleted: false,
@@ -15,15 +19,24 @@ class SubscriptionRepository {
       query.tenant = tenantId;
     }
 
-    return await Subscription.findOne(query)
-      .populate('plan');
+    const dbQuery = Subscription.findOne(query).populate('plan');
+    if (options.session) {
+      dbQuery.session(options.session);
+    }
+
+    return await dbQuery;
   }
 
-  async findByTenant(tenantId) {
-    return await Subscription.findOne({
+  async findByTenant(tenantId, options = {}) {
+    const dbQuery = Subscription.findOne({
       tenant: tenantId,
       isDeleted: false,
     }).populate('plan');
+    if (options.session) {
+      dbQuery.session(options.session);
+    }
+
+    return await dbQuery;
   }
 
   async findActiveByTenant(tenantId) {

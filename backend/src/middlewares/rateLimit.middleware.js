@@ -10,7 +10,7 @@ export const registerLimiter = rateLimit({
     statusCode: 429,
     message: 'Too many registration attempts. Please try again later.',
   },
-  keyGenerator: ipKeyGenerator,
+  keyGenerator: (req) => ipKeyGenerator(req.ip),
 });
 
 export const loginLimiter = rateLimit({

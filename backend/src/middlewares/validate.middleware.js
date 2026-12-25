@@ -3,11 +3,11 @@ import { StatusCodes } from 'http-status-codes';
 import ApiError from '../common/errors/ApiError.js';
 import COMMON_MESSAGES from '../common/constants/common.messages.js';
 
-const validate = (schema, property = 'body') => {
+const validate = (schema, property = 'body', options = {}) => {
   return (req, res, next) => {
     const { error, value } = schema.validate(req[property], {
       abortEarly: false,
-      stripUnknown: true,
+      stripUnknown: options.stripUnknown ?? true,
       convert: true,
     });
 
