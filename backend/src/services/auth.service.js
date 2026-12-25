@@ -688,6 +688,122 @@ class AuthService {
   }
 
   /**
+   * Link a verified Google account to the authenticated user.
+   * Requires current password verification, exact email match, active account/role/tenant,
+   * and an atomic conditional update preventing replacement or duplicate linking.
+   */
+  async linkGoogleAccount(userId, credential, currentPassword) {
+    if (!userId) {
+      throw new ApiError(StatusCodes.UNAUTHORIZED, AUTH_MESSAGES.UNAUTHORIZED);
+    }
+
+    const user = await authRepository.findUserForGoogleLink(userId);
+    if (!user) {
+      throw new ApiError(StatusCodes.UNAUTHORIZED, AUTH_MESSAGES.UNAUTHORIZED);
+    }
+
+    await this._validateUserForLogin(user);
+    await this._validateTenantAccess(user);
+
+    const isPasswordMatched = await comparePassword(
+      currentPassword,
+      user.password
+    );
+
+    if (!isPasswordMatched) {
+      const updatedUser = await authRepository.incrementFailedLoginAttempts(
+        user._id
+      );
+
+      if (
+        updatedUser.failedLoginAttempts >=
+        AUTH_CONSTANTS.MAX_LOGIN_ATTEMPTS
+      ) {
+        const lockUntil = new Date(
+          Date.now() + AUTH_CONSTANTS.ACCOUNT_LOCK_DURATION
+        );
+
+        await authRepository.lockAccount(user._id, lockUntil);
+
+        throw new ApiError(
+          StatusCodes.FORBIDDEN,
+          AUTH_MESSAGES.LOGIN.ACCOUNT_LOCKED
+        );
+      }
+
+      throw new ApiError(
+        StatusCodes.UNAUTHORIZED,
+        AUTH_MESSAGES.GOOGLE.INVALID_PASSWORD
+      );
+    }
+
+    await authRepository.resetFailedLoginAttempts(user._id);
+
+    if (user.googleId) {
+      throw new ApiError(
+        StatusCodes.CONFLICT,
+        AUTH_MESSAGES.GOOGLE.ALREADY_LINKED
+      );
+    }
+
+    const googleUser = await verifyGoogleToken(credential);
+
+    const normalizedUserEmail =
+      typeof user.email === 'string' ? user.email.trim().toLowerCase() : '';
+    const normalizedGoogleEmail =
+      typeof googleUser.email === 'string'
+        ? googleUser.email.trim().toLowerCase()
+        : '';
+
+    if (!normalizedUserEmail || normalizedGoogleEmail !== normalizedUserEmail) {
+      throw new ApiError(
+        StatusCodes.FORBIDDEN,
+        AUTH_MESSAGES.GOOGLE.EMAIL_MISMATCH
+      );
+    }
+
+    const existingGoogleUser = await authRepository.findByGoogleId(
+      googleUser.googleId
+    );
+    if (existingGoogleUser) {
+      throw new ApiError(
+        StatusCodes.CONFLICT,
+        AUTH_MESSAGES.GOOGLE.ALREADY_LINKED_TO_OTHER
+      );
+    }
+
+    const expectedTenantId = user.tenant ? user.tenant._id || user.tenant : null;
+
+    let linkedUser;
+    try {
+      linkedUser = await authRepository.linkGoogleIdAtomically(
+        user._id,
+        googleUser.googleId,
+        expectedTenantId
+      );
+    } catch (error) {
+      if (error?.code === 11000) {
+        throw new ApiError(
+          StatusCodes.CONFLICT,
+          AUTH_MESSAGES.GOOGLE.ALREADY_LINKED_TO_OTHER
+        );
+      }
+      throw error;
+    }
+
+    if (!linkedUser) {
+      throw new ApiError(
+        StatusCodes.CONFLICT,
+        AUTH_MESSAGES.GOOGLE.ALREADY_LINKED
+      );
+    }
+
+    return {
+      googleLinked: true,
+    };
+  }
+
+  /**
    * Logout User
    */
   async logout(userId) {

@@ -17,6 +17,14 @@ const AUTH_MESSAGES = {
       'An account with this email already exists. Please sign in with your password to link your Google account.',
     REGISTRATION_REQUIRED:
       'No account is linked to this Google account. Please register first.',
+    LINK_SUCCESS: 'Google account linked successfully.',
+    EMAIL_MISMATCH:
+      'The Google account email must match your current account email.',
+    ALREADY_LINKED_TO_OTHER:
+      'This Google account is already linked to another user.',
+    ALREADY_LINKED:
+      'A Google account is already linked to your account.',
+    INVALID_PASSWORD: 'Current password is incorrect.',
     TENANT_REQUIRED: 'Tenant context is required for this account.',
     TENANT_NOT_FOUND: 'Associated tenant account not found.',
     TENANT_INACTIVE:

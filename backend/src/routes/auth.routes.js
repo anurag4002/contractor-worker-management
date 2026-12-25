@@ -11,6 +11,7 @@ import {
   googleRegisterSchema,
   loginSchema,
   googleLoginSchema,
+  googleLinkSchema,
   refreshTokenSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
@@ -76,6 +77,14 @@ router.post(
 | Protected Routes
 |--------------------------------------------------------------------------
 */
+
+router.post(
+  "/google/link",
+  authMiddleware,
+  loginLimiter,
+  validate(googleLinkSchema, "body", { stripUnknown: false }),
+  authController.linkGoogleAccount
+);
 
 router.post(
   "/logout",
