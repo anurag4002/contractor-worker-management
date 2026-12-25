@@ -257,9 +257,39 @@ class UserService {
       }
     }
 
+    const {
+      fullName,
+      email,
+      mobileNumber,
+      role,
+      status,
+    } = updateData;
+
+    const safeUpdateData = {};
+
+    if (fullName !== undefined) {
+      safeUpdateData.fullName = fullName;
+    }
+
+    if (email !== undefined) {
+      safeUpdateData.email = email;
+    }
+
+    if (mobileNumber !== undefined) {
+      safeUpdateData.mobileNumber = mobileNumber;
+    }
+
+    if (role !== undefined) {
+      safeUpdateData.role = role;
+    }
+
+    if (status !== undefined) {
+      safeUpdateData.status = status;
+    }
+
     return await userRepository.update(
       userId,
-      updateData,
+      safeUpdateData,
       tenantId
     );
   }
