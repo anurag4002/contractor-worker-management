@@ -24,6 +24,16 @@ const authService = {
     return data;
   },
 
+  googleLogin: async (credential) => {
+    const { data } = await axios.post(
+      "/auth/google",
+      { credential },
+      { skipErrorToast: true }
+    );
+
+    return data;
+  },
+
   register: async (payload) => {
     const { password, ...rest } = payload;
     console.log("[Auth] Registration payload:", {

@@ -491,6 +491,9 @@ export const GoogleLoginWrapper = styled.div`
   justify-content: center;
   align-items: center;
   min-height: 2.5rem;
+  opacity: ${({ $disabled }) => ($disabled ? 0.6 : 1)};
+  pointer-events: ${({ $disabled }) => ($disabled ? "none" : "auto")};
+  transition: opacity 0.2s;
 
   > div {
     max-width: 100%;
@@ -499,6 +502,14 @@ export const GoogleLoginWrapper = styled.div`
   iframe {
     max-width: 100%;
   }
+`;
+
+export const GoogleLoadingText = styled.p`
+  margin: 0.65rem 0 0;
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--text-secondary);
 `;
 
 export const RegisterLink = styled.div`

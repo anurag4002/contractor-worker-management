@@ -66,7 +66,7 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const login = async (payload) => {
+  const clearAuthStorage = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("accessToken");
     localStorage.removeItem("jwt");
@@ -74,8 +74,9 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem("refreshToken");
     localStorage.removeItem("user");
     sessionStorage.clear();
+  };
 
-    const response = await authService.login(payload);
+  const persistAuthSession = (response) => {
     const authPayload = response?.data?.data || response?.data || response || {};
     const { user, accessToken, refreshToken } = authPayload;
 
@@ -92,28 +93,43 @@ export const AuthProvider = ({ children }) => {
       localStorage.setItem("user", JSON.stringify(user));
       setUser(user);
     }
+
+    return authPayload;
+  };
+
+  const login = async (payload) => {
+    clearAuthStorage();
+
+    const response = await authService.login(payload);
+    persistAuthSession(response);
+
+    return response;
+  };
+
+  const googleLogin = async (credential) => {
+    clearAuthStorage();
+    setUser(null);
+
+    const response = await authService.googleLogin(credential);
+    const authPayload = response?.data?.data || response?.data || {};
+
+    if (
+      !response ||
+      response.success !== true ||
+      !authPayload.accessToken ||
+      !authPayload.user
+    ) {
+      throw new Error("Invalid authentication response from server.");
+    }
+
+    persistAuthSession(response);
 
     return response;
   };
 
   const register = async (payload) => {
     const response = await authService.register(payload);
-    const authPayload = response?.data?.data || response?.data || response || {};
-    const { user, accessToken, refreshToken } = authPayload;
-
-    if (accessToken) {
-      localStorage.setItem("token", accessToken);
-      localStorage.setItem("accessToken", accessToken);
-    }
-
-    if (refreshToken) {
-      localStorage.setItem("refreshToken", refreshToken);
-    }
-
-    if (user) {
-      localStorage.setItem("user", JSON.stringify(user));
-      setUser(user);
-    }
+    persistAuthSession(response);
 
     return response;
   };
@@ -124,13 +140,7 @@ export const AuthProvider = ({ children }) => {
     } catch (error) {
       console.error(error);
     }
-    localStorage.removeItem("token");
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("jwt");
-    localStorage.removeItem("authToken");
-    localStorage.removeItem("refreshToken");
-    localStorage.removeItem("user");
-    sessionStorage.clear();
+    clearAuthStorage();
     setUser(null);
   };
 
@@ -171,6 +181,7 @@ export const AuthProvider = ({ children }) => {
         user,
         loading,
         login,
+        googleLogin,
         register,
         logout,
         checkAdmin,

@@ -4,6 +4,7 @@ import { getFriendlyMessage } from "../utils/errorMapper";
 
 const PUBLIC_AUTH_PATHS = [
   "/auth/login",
+  "/auth/google",
   "/auth/register",
   "/auth/forgot-password",
   "/auth/reset-password",
@@ -176,7 +177,7 @@ axiosInstance.interceptors.response.use(
       }
     }
 
-    if (error.response?.status !== 403) {
+    if (error.response?.status !== 403 && !originalRequest?.skipErrorToast) {
       const friendlyMessage = getFriendlyMessage(error);
       showError(friendlyMessage);
     }
