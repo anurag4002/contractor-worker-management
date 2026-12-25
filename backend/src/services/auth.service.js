@@ -1230,9 +1230,9 @@ async changePassword(
  * Get User Profile
  */
   async getProfile(userId) {
-    // Find User
+    // Find User via dedicated profile query
     const user =
-      await authRepository.findUserById(
+      await authRepository.findUserProfileById(
         userId
       );
 
@@ -1266,7 +1266,17 @@ async changePassword(
       );
     }
 
-    return user;
+    const googleLinked = Boolean(
+      typeof user.googleId === 'string' &&
+      user.googleId.trim().length > 0
+    );
+
+    const sanitizedProfile = this._sanitizeUser(user);
+
+    return {
+      ...sanitizedProfile,
+      googleLinked,
+    };
   }
 
   async checkAdminExists() {

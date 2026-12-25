@@ -220,7 +220,46 @@ export const AuthProvider = ({ children }) => {
   };
 
   const getProfile = async () => {
-    return authService.getProfile();
+    const response = await authService.getProfile();
+    const profileUser =
+      response?.data?.data || response?.data || null;
+
+    if (
+      profileUser &&
+      typeof profileUser === "object" &&
+      !Array.isArray(profileUser)
+    ) {
+      localStorage.setItem("user", JSON.stringify(profileUser));
+      setUser(profileUser);
+    }
+
+    return response;
+  };
+
+  const linkGoogleAccount = async (credential, currentPassword) => {
+    const response = await authService.linkGoogleAccount(
+      credential,
+      currentPassword
+    );
+
+    let refreshedProfile = null;
+    try {
+      const profileResponse = await getProfile();
+      refreshedProfile =
+        profileResponse?.data?.data || profileResponse?.data || null;
+    } catch {
+      setUser((prevUser) => {
+        if (!prevUser) return prevUser;
+        const nextUser = { ...prevUser, googleLinked: true };
+        localStorage.setItem("user", JSON.stringify(nextUser));
+        return nextUser;
+      });
+    }
+
+    return {
+      ...response,
+      profile: refreshedProfile,
+    };
   };
 
   const updateProfile = async (payload) => {
@@ -250,6 +289,7 @@ export const AuthProvider = ({ children }) => {
         clearGoogleRegistration,
         register,
         googleRegister,
+        linkGoogleAccount,
         logout,
         checkAdmin,
         forgotPassword,
