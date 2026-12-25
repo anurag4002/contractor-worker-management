@@ -8,6 +8,7 @@ import { registerLimiter, loginLimiter } from "../middlewares/rateLimit.middlewa
 
 import {
   registerSchema,
+  googleRegisterSchema,
   loginSchema,
   googleLoginSchema,
   refreshTokenSchema,
@@ -29,6 +30,13 @@ router.post(
   registerLimiter,
   validate(registerSchema),
   authController.register
+);
+
+router.post(
+  "/google/register",
+  registerLimiter,
+  validate(googleRegisterSchema, "body", { stripUnknown: false }),
+  authController.googleRegister
 );
 
 router.post(

@@ -66,7 +66,7 @@ class SubscriptionService {
     return result;
   }
 
-  async createTrialSubscription(tenantId, billingCycle = 'MONTHLY') {
+  async createTrialSubscription(tenantId, billingCycle = 'MONTHLY', options = {}) {
     const plan = await subscriptionPlanRepository.findByCode('CONTRACTOR_PRO');
     if (!plan) {
       throw new ApiError(
@@ -75,7 +75,12 @@ class SubscriptionService {
       );
     }
 
-    const existingSubscription = await subscriptionRepository.findByTenant(tenantId);
+    const queryOptions = options.session ? { session: options.session } : {};
+
+    const existingSubscription = await subscriptionRepository.findByTenant(
+      tenantId,
+      queryOptions
+    );
     if (existingSubscription) {
       throw new ApiError(
         StatusCodes.CONFLICT,
@@ -89,7 +94,7 @@ class SubscriptionService {
 
     const normalizedCycle = billingCycle?.toUpperCase() === 'YEARLY' ? 'YEARLY' : 'MONTHLY';
 
-    const subscription = await subscriptionRepository.create({
+    const subscriptionData = {
       tenant: tenantId,
       plan: plan._id,
       status: 'TRIAL',
@@ -99,17 +104,65 @@ class SubscriptionService {
       trialStart: now,
       trialEndDate: trialEnd,
       autoRenew: false,
-    });
+    };
 
-    await this._notifySubscriptionEvent(
-      tenantId,
-      'TRIAL_STARTED',
-      'Trial Started',
-      `Your ${plan.name || 'trial'} subscription has started. It will expire on ${trialEnd.toLocaleDateString('en-IN')}.`,
-      'SUCCESS'
+    const createdResult = options.session
+      ? await subscriptionRepository.create([subscriptionData], { session: options.session })
+      : await subscriptionRepository.create(subscriptionData);
+
+    const subscription = Array.isArray(createdResult) ? createdResult[0] : createdResult;
+
+    if (!options.skipNotification && !options.session) {
+      await this._notifySubscriptionEvent(
+        tenantId,
+        'TRIAL_STARTED',
+        'Trial Started',
+        `Your ${plan.name || 'trial'} subscription has started. It will expire on ${trialEnd.toLocaleDateString('en-IN')}.`,
+        'SUCCESS'
+      );
+    }
+
+    return await subscriptionRepository.findById(
+      subscription._id,
+      null,
+      queryOptions
     );
+  }
 
-    return await subscriptionRepository.findById(subscription._id);
+  /**
+   * Best-effort post-commit trial welcome notification.
+   * Reuses createSubscriptionNotification's duplicate guard and never throws.
+   */
+  async notifyTrialStarted(tenantId, subscription = null) {
+    try {
+      const resolvedSubscription =
+        subscription || (await subscriptionRepository.findByTenant(tenantId));
+
+      if (!resolvedSubscription || resolvedSubscription.status !== 'TRIAL') {
+        return;
+      }
+
+      const planName = resolvedSubscription.plan?.name || 'trial';
+      const trialEnd = resolvedSubscription.trialEndDate
+        ? new Date(resolvedSubscription.trialEndDate)
+        : null;
+      const expiryText = trialEnd
+        ? ` It will expire on ${trialEnd.toLocaleDateString('en-IN')}.`
+        : '';
+
+      await this._notifySubscriptionEvent(
+        tenantId,
+        'TRIAL_STARTED',
+        'Trial Started',
+        `Your ${planName} subscription has started.${expiryText}`,
+        'SUCCESS'
+      );
+    } catch (error) {
+      logger.error('Failed to send post-commit trial welcome notification', {
+        error: error.message,
+        tenantId,
+      });
+    }
   }
 
   async isTrialActive(subscription) {

@@ -134,7 +134,11 @@ class AuthRepository {
   /**
    * Create new user
    */
-  async create(userData) {
+  async create(userData, options) {
+    if (options) {
+      return await User.create(userData, options);
+    }
+
     return await User.create(userData);
   }
 
@@ -162,13 +166,14 @@ class AuthRepository {
   /**
    * Update user by id
    */
-  async updateUserById(userId, updateData) {
+  async updateUserById(userId, updateData, options = {}) {
     return await User.findByIdAndUpdate(
       userId,
       updateData,
       {
         returnDocument: 'after',
         runValidators: true,
+        ...options,
       }
     );
   }

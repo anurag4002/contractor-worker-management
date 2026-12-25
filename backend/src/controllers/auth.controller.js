@@ -29,6 +29,19 @@ const register = asyncHandler(async (req, res) => {
 });
 
 /**
+ * Register Contractor via verified Google ID Token
+ */
+const googleRegister = asyncHandler(async (req, res) => {
+    const user = await authService.googleRegister(req.body);
+
+    return ApiResponse.created(
+        res,
+        user,
+        AUTH_MESSAGES.REGISTER.SUCCESS
+    );
+});
+
+/**
  * Login User
  */
 const login = asyncHandler(async (req, res) => {
@@ -192,6 +205,7 @@ const updateProfile = asyncHandler(async (req, res) => {
 
 export default {
     register,
+    googleRegister,
     login,
     googleLogin,
     refreshToken,
