@@ -621,6 +621,12 @@ export const FormInput = styled.input`
     color: var(--text-secondary);
     cursor: not-allowed;
   }
+
+  &:read-only {
+    background: var(--surface-secondary);
+    color: var(--text-secondary);
+    cursor: not-allowed;
+  }
 `;
 
 export const PasswordField = styled(FormInput)`
@@ -770,4 +776,66 @@ export const TrialBadge = styled.span`
   border-radius: 999px;
   white-space: nowrap;
   flex-shrink: 0;
+`;
+
+export const GoogleVerifiedBanner = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.65rem;
+  background: var(--badge-success-bg);
+  color: var(--badge-success-fg);
+  border: 1px solid var(--success);
+  border-radius: 0.8rem;
+  padding: 0.9rem 1rem;
+  margin-bottom: 1.5rem;
+  font-size: 0.88rem;
+  line-height: 1.45;
+`;
+
+export const GoogleBannerContent = styled.div`
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+
+  svg {
+    flex-shrink: 0;
+    margin-top: 0.1rem;
+  }
+`;
+
+export const SwitchAccountButton = styled.button`
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--primary);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  align-self: flex-start;
+
+  &:hover {
+    opacity: 0.85;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+    border-radius: 0.25rem;
+  }
+`;
+
+export const FieldHelperText = styled.p`
+  margin: 0.15rem 0 0;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+`;
+
+export const GoogleRegistrationNote = styled.p`
+  margin: 0;
+  text-align: center;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
 `;

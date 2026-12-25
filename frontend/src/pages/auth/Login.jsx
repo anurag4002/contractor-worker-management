@@ -16,7 +16,6 @@ import {
   showSuccess,
   showError,
   showWarning,
-  showInfo,
 } from "../../components/common/toast";
 import { getFriendlyMessage, hasTechnicalDetails } from "../../utils/errorMapper";
 import FormError from "../../components/ui/FormError";
@@ -69,13 +68,6 @@ const getGoogleLoginFeedback = (error) => {
     };
   }
 
-  if (status === 404 && code === "REGISTRATION_REQUIRED") {
-    return {
-      type: "info",
-      message: "No account found. Please register first.",
-    };
-  }
-
   if (status === 400) {
     return {
       type: "error",
@@ -119,7 +111,7 @@ const getGoogleLoginFeedback = (error) => {
 const Login = () => {
   const navigate = useNavigate();
 
-  const { login, googleLogin } = useAuth();
+  const { login, googleLogin, startGoogleRegistration } = useAuth();
 
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -216,12 +208,54 @@ const Login = () => {
 
       completeLoginRedirect(response);
     } catch (error) {
+      const status = error?.response?.status;
+      const responseData = error?.response?.data;
+      const code = responseData?.code || responseData?.data?.code;
+
+      if (status === 404 && code === "REGISTRATION_REQUIRED") {
+        const googleProfile = responseData?.data?.profile;
+        const email =
+          typeof googleProfile?.email === "string"
+            ? googleProfile.email.trim()
+            : "";
+
+        if (!email) {
+          showError(
+            "Unable to start Google registration. Missing profile email."
+          );
+          return;
+        }
+
+        const started = startGoogleRegistration({
+          credential,
+          profile: {
+            email,
+            name:
+              typeof googleProfile?.name === "string"
+                ? googleProfile.name.trim()
+                : "",
+            avatar:
+              typeof googleProfile?.avatar === "string"
+                ? googleProfile.avatar
+                : "",
+          },
+        });
+
+        if (!started) {
+          showError(
+            "Unable to start Google registration. Missing Google verification."
+          );
+          return;
+        }
+
+        navigate("/register", { replace: true });
+        return;
+      }
+
       const feedback = getGoogleLoginFeedback(error);
 
       if (feedback.type === "warning") {
         showWarning(feedback.message);
-      } else if (feedback.type === "info") {
-        showInfo(feedback.message);
       } else {
         showError(feedback.message);
       }
