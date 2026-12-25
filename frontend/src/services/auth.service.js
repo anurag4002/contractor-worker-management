@@ -35,34 +35,22 @@ const authService = {
   },
 
   register: async (payload) => {
-    const { password, ...rest } = payload;
-    console.log("[Auth] Registration payload:", {
-      ...rest,
-      password: password ? "[REDACTED]" : undefined,
-    });
+    const { data } = await axios.post(
+      "/auth/register",
+      payload
+    );
 
-    try {
-      console.log("[Auth] Sending POST /auth/register");
-      const { data } = await axios.post(
-        "/auth/register",
-        payload
-      );
+    return data;
+  },
 
-      console.log("[Auth] Registration success:", data);
-      return data;
-    } catch (error) {
-      console.error("[Auth] Registration error:", {
-        status: error.response?.status,
-        data: error.response?.data,
-        message: error.message,
-        config: error.config ? {
-          method: error.config.method,
-          url: error.config.url,
-          baseURL: error.config.baseURL,
-        } : null,
-      });
-      throw error;
-    }
+  googleRegister: async (payload) => {
+    const { data } = await axios.post(
+      "/auth/google/register",
+      payload,
+      { skipErrorToast: true }
+    );
+
+    return data;
   },
 
   logout: async () => {

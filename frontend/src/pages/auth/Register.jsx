@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   FiUser,
@@ -14,7 +14,8 @@ import {
 } from "react-icons/fi";
 
 import { useAuth } from "../../context/AuthContext";
-import { showSuccess, showError, showInfo, showWarning } from "../../components/common/toast";
+import { showSuccess, showError, showInfo } from "../../components/common/toast";
+import { hasTechnicalDetails } from "../../utils/errorMapper";
 import FormError from "../../components/ui/FormError";
 
 import RegisterIntro from "./RegisterIntro";
@@ -56,7 +57,6 @@ import {
   GoogleBannerContent,
   SwitchAccountButton,
   FieldHelperText,
-  GoogleRegistrationNote,
 } from "./Register.style";
 
 const Register = () => {
@@ -64,6 +64,7 @@ const Register = () => {
   const [searchParams] = useSearchParams();
   const {
     register,
+    googleRegister,
     pendingGoogleRegistration,
     clearGoogleRegistration,
   } = useAuth();
@@ -79,6 +80,7 @@ const Register = () => {
     : "MONTHLY";
 
   const [loading, setLoading] = useState(false);
+  const submitLockRef = useRef(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [formData, setFormData] = useState(() => ({
@@ -175,67 +177,113 @@ const Register = () => {
     e.preventDefault();
     e.stopPropagation();
 
-    if (loading) return;
-
-    if (isGoogleRegistration) {
-      showWarning(
-        "Google registration submission is not enabled yet. No account was created."
-      );
-      return;
-    }
-
-    console.log('[REGISTER-V2] React handleSubmit fired');
+    if (loading || submitLockRef.current) return;
 
     if (!validateForm()) {
       showError("Please correct the errors in the form.");
       return;
     }
 
+    const basePayload = {
+      fullName: formData.fullName.trim(),
+      mobileNumber: formData.mobileNumber.trim(),
+      ...(formData.username.trim() ? { username: formData.username.trim() } : {}),
+      password: formData.password,
+      companyName: formData.companyName.trim(),
+      ...(formData.address.trim() ? { address: formData.address.trim() } : {}),
+      ...(formData.city.trim() ? { city: formData.city.trim() } : {}),
+      ...(formData.district.trim() ? { district: formData.district.trim() } : {}),
+      ...(formData.state.trim() ? { state: formData.state.trim() } : {}),
+      ...(formData.pincode.trim() ? { pincode: formData.pincode.trim() } : {}),
+      billingCycle,
+    };
+
     try {
+      submitLockRef.current = true;
       setLoading(true);
 
-      const payload = {
-        fullName: formData.fullName.trim(),
-        email: formData.email.trim(),
-        mobileNumber: formData.mobileNumber.trim(),
-        username: formData.username.trim() || undefined,
-        password: formData.password,
-        companyName: formData.companyName.trim(),
-        address: formData.address.trim() || undefined,
-        city: formData.city.trim() || undefined,
-        district: formData.district.trim() || undefined,
-        state: formData.state.trim() || undefined,
-        pincode: formData.pincode.trim() || undefined,
-        billingCycle,
-      };
-
-      const response = await register(payload);
-
-      console.log('[REGISTER-V2] Registration response received:', response);
-
-      const authPayload = response?.data?.data || response?.data || response || {};
-      const { user, accessToken, refreshToken } = authPayload;
-
-      if (accessToken) {
-        localStorage.setItem("token", accessToken);
-        localStorage.setItem("accessToken", accessToken);
-      }
-
-      if (refreshToken) {
-        localStorage.setItem("refreshToken", refreshToken);
-      }
-
-      if (user) {
-        localStorage.setItem("user", JSON.stringify(user));
+      if (isGoogleRegistration) {
+        await googleRegister(basePayload);
+      } else {
+        await register({
+          ...basePayload,
+          email: formData.email.trim(),
+        });
       }
 
       showSuccess("Account created successfully. Welcome to your 7-day free trial!");
 
       navigate(`/onboarding/payment?billingCycle=${billingCycle}`, { replace: true });
     } catch (error) {
-      console.log('[REGISTER-V2] Registration error:', error.response?.status, error.response?.data);
+      const status = error?.response?.status;
+      const serverMessage =
+        typeof error?.response?.data?.message === "string"
+          ? error.response.data.message.trim()
+          : "";
       const serverFieldErrors = error?.response?.data?.errors;
-      if (serverFieldErrors && typeof serverFieldErrors === 'object') {
+
+      if (
+        isGoogleRegistration &&
+        (status === 401 || error?.code === "GOOGLE_CREDENTIAL_MISSING")
+      ) {
+        clearGoogleRegistration();
+        setFormData((prev) => ({ ...prev, email: "" }));
+        showError(
+          "Your Google verification expired. Please sign in with Google again."
+        );
+        return;
+      }
+
+      if (
+        isGoogleRegistration &&
+        !error?.response
+      ) {
+        showError(
+          "Unable to connect to the server. Please check your connection and try again."
+        );
+        return;
+      }
+
+      if (status === 409) {
+        const lower = serverMessage.toLowerCase();
+        let conflictMessage =
+          "An account with these details is already registered.";
+
+        if (lower.includes("google")) {
+          conflictMessage =
+            "This Google account is already linked to another account.";
+        } else if (lower.includes("mobile")) {
+          conflictMessage = "This mobile number is already registered.";
+          setFieldErrors((prev) => ({ ...prev, mobileNumber: conflictMessage }));
+        } else if (lower.includes("username")) {
+          conflictMessage = "This username is already taken.";
+          setFieldErrors((prev) => ({ ...prev, username: conflictMessage }));
+        } else if (lower.includes("email")) {
+          conflictMessage = "An account with this email is already registered.";
+          setFieldErrors((prev) => ({ ...prev, email: conflictMessage }));
+        } else if (serverMessage && !hasTechnicalDetails(serverMessage)) {
+          conflictMessage = serverMessage;
+        }
+
+        showError(conflictMessage);
+        return;
+      }
+
+      if (status === 429) {
+        showError("Too many registration attempts. Please try again later.");
+        return;
+      }
+
+      if (status >= 500) {
+        showError("Registration could not be completed. Please try again.");
+        return;
+      }
+
+      if (
+        serverFieldErrors &&
+        typeof serverFieldErrors === "object" &&
+        Object.keys(serverFieldErrors).length > 0
+      ) {
         setFieldErrors((prev) => ({ ...prev, ...serverFieldErrors }));
         const messages = Object.values(serverFieldErrors).filter(Boolean);
         if (messages.length === 1) {
@@ -243,10 +291,13 @@ const Register = () => {
         } else if (messages.length > 1) {
           showError(`${messages[0]} and ${messages.length - 1} other field(s) need attention.`);
         }
+      } else if (serverMessage && !hasTechnicalDetails(serverMessage)) {
+        showError(serverMessage);
       } else {
         showError(error);
       }
     } finally {
+      submitLockRef.current = false;
       setLoading(false);
     }
   };
@@ -563,18 +614,14 @@ const Register = () => {
                 </InputGroup>
               </AddressFieldsGrid>
 
-              {isGoogleRegistration && (
-                <GoogleRegistrationNote role="status">
-                  Google registration submission is not yet available. No account will be created until the secure backend handler is enabled.
-                </GoogleRegistrationNote>
-              )}
-
               <RegisterButton
                 type="submit"
-                disabled={loading || isGoogleRegistration}
+                disabled={loading}
               >
                 {isGoogleRegistration
-                  ? "Google Registration Coming Soon"
+                  ? loading
+                    ? "Creating your account..."
+                    : "Complete Registration"
                   : loading
                     ? "Starting Free Trial..."
                     : "Start Free Trial"}

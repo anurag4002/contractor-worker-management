@@ -165,6 +165,44 @@ export const AuthProvider = ({ children }) => {
     return response;
   };
 
+  const googleRegister = async (payload) => {
+    const credential =
+      typeof pendingGoogleRegistration?.credential === "string"
+        ? pendingGoogleRegistration.credential.trim()
+        : "";
+
+    if (!credential) {
+      const error = new Error(
+        "Your Google verification expired. Please sign in with Google again."
+      );
+      error.code = "GOOGLE_CREDENTIAL_MISSING";
+      throw error;
+    }
+
+    const requestPayload = {
+      ...payload,
+      credential,
+    };
+
+    const response = await authService.googleRegister(requestPayload);
+    const authPayload = response?.data?.data || response?.data || {};
+
+    if (
+      !response ||
+      response.success !== true ||
+      !authPayload.accessToken ||
+      !authPayload.user
+    ) {
+      throw new Error("Invalid registration response from server.");
+    }
+
+    clearAuthStorage();
+    persistAuthSession(response);
+    clearGoogleRegistration();
+
+    return response;
+  };
+
    const logout = async () => {
     try {
       await authService.logout();
@@ -218,6 +256,7 @@ export const AuthProvider = ({ children }) => {
         startGoogleRegistration,
         clearGoogleRegistration,
         register,
+        googleRegister,
         logout,
         checkAdmin,
         forgotPassword,

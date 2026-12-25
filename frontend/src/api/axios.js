@@ -4,6 +4,7 @@ import { getFriendlyMessage } from "../utils/errorMapper";
 
 const PUBLIC_AUTH_PATHS = [
   "/auth/login",
+  "/auth/google/register",
   "/auth/google",
   "/auth/register",
   "/auth/forgot-password",
