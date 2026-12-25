@@ -831,11 +831,3 @@ export const FieldHelperText = styled.p`
   font-size: 0.78rem;
   color: var(--text-secondary);
 `;
-
-export const GoogleRegistrationNote = styled.p`
-  margin: 0;
-  text-align: center;
-  font-size: 0.82rem;
-  line-height: 1.45;
-  color: var(--text-secondary);
-`;
