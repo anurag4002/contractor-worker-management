@@ -147,7 +147,12 @@ describe('POST /api/v1/auth/google/link', () => {
     expect(atomicLinkSpy).toHaveBeenCalledWith(
       user._id,
       'google-link-sub-12345',
-      user.tenant._id
+      {
+        email: 'owner@example.com',
+        passwordHash: user.password,
+        tenantId: user.tenant._id,
+        roleId: user.role._id,
+      }
     );
     expect(createUserSpy).not.toHaveBeenCalled();
     expect(createTenantSpy).not.toHaveBeenCalled();
@@ -155,20 +160,42 @@ describe('POST /api/v1/auth/google/link', () => {
     expect(updateLastLoginSpy).not.toHaveBeenCalled();
     expect(JSON.stringify(res.body)).not.toContain(TEST_CREDENTIAL);
     expect(JSON.stringify(res.body)).not.toContain(TEST_PASSWORD);
+    expect(JSON.stringify(res.body)).not.toContain(user.password);
   });
 
-  it('builds an atomic conditional filter in authRepository.linkGoogleIdAtomically enforcing tenant isolation', async () => {
+  it('builds a hardened atomic conditional filter in authRepository.linkGoogleIdAtomically', async () => {
     const updateSpy = jest.spyOn(User, 'findOneAndUpdate').mockResolvedValue({ _id: 'u1' });
+    const now = new Date('2026-12-26T00:00:00.000Z');
 
-    await authRepository.linkGoogleIdAtomically('u1', 'gid-123', 'tenant-abc');
+    await authRepository.linkGoogleIdAtomically('u1', 'gid-123', {
+      email: 'owner@example.com',
+      passwordHash: '$2b$10$verified-hash',
+      tenantId: 'tenant-abc',
+      roleId: 'role-xyz',
+      now,
+    });
 
     expect(updateSpy).toHaveBeenCalledWith(
       {
         _id: 'u1',
-        isDeleted: false,
-        status: 'ACTIVE',
+        email: 'owner@example.com',
+        password: '$2b$10$verified-hash',
         tenant: 'tenant-abc',
-        $or: [{ googleId: { $exists: false } }, { googleId: null }],
+        role: 'role-xyz',
+        status: 'ACTIVE',
+        isDeleted: false,
+        $and: [
+          {
+            $or: [{ googleId: { $exists: false } }, { googleId: null }],
+          },
+          {
+            $or: [
+              { lockUntil: { $exists: false } },
+              { lockUntil: null },
+              { lockUntil: { $lte: now } },
+            ],
+          },
+        ],
       },
       {
         $set: {
@@ -353,6 +380,7 @@ describe('POST /api/v1/auth/google/link', () => {
       token
     );
     expect(raceNull.status).toBe(409);
+    expect(raceNull.body.message).toMatch(/account details changed/i);
 
     const dupErr = new Error('E11000');
     dupErr.code = 11000;
@@ -362,6 +390,84 @@ describe('POST /api/v1/auth/google/link', () => {
       token
     );
     expect(raceDup.status).toBe(409);
+    expect(raceDup.body.message).toMatch(/already linked to another user/i);
+  });
+
+  it.each([
+    ['email changed during verification', { email: 'changed@example.com' }],
+    ['password changed during verification', { password: '$2b$10$different-hash' }],
+    ['tenant changed during verification', { tenant: '507f1f77bcf86cd799439099' }],
+    ['role changed during verification', { role: '507f1f77bcf86cd799439088' }],
+    ['account locked during verification', { lockUntil: new Date(Date.now() + 60 * 60 * 1000) }],
+    ['account suspended during verification', { status: 'SUSPENDED' }],
+    ['account soft-deleted during verification', { isDeleted: true }],
+    ['another Google ID linked during verification', { googleId: 'other-google-sub' }],
+  ])('rejects linking with 409 when %s', async (_label, mutation) => {
+    const initialUser = buildAuthUser(passwordHash);
+    const dbRecord = {
+      _id: initialUser._id,
+      email: initialUser.email,
+      password: initialUser.password,
+      tenant: initialUser.tenant._id,
+      role: initialUser.role._id,
+      status: initialUser.status,
+      isDeleted: false,
+      lockUntil: null,
+      googleId: undefined,
+    };
+
+    const token = makeToken(initialUser);
+    mockAuthMiddlewareUser(initialUser);
+    jest.spyOn(authRepository, 'findUserForGoogleLink').mockResolvedValue(initialUser);
+    jest.spyOn(authRepository, 'resetFailedLoginAttempts').mockResolvedValue(initialUser);
+    jest.spyOn(authRepository, 'findByGoogleId').mockResolvedValue(null);
+
+    // Mutate the underlying DB record during Google token verification (TOCTOU race)
+    jest.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockImplementation(async () => {
+      Object.assign(dbRecord, mutation);
+      return { getPayload: () => buildGooglePayload() };
+    });
+
+    // Simulate MongoDB evaluating the real atomic filter from linkGoogleIdAtomically
+    const updateSpy = jest
+      .spyOn(User, 'findOneAndUpdate')
+      .mockClear()
+      .mockImplementation(async (filter, update) => {
+      const noGoogleId = !('googleId' in dbRecord) || dbRecord.googleId === undefined || dbRecord.googleId === null;
+      const now = filter.$and[1].$or[2].lockUntil.$lte;
+      const notLocked = !dbRecord.lockUntil || dbRecord.lockUntil.getTime() <= now.getTime();
+      const matches =
+        dbRecord._id === filter._id &&
+        dbRecord.email === filter.email &&
+        dbRecord.password === filter.password &&
+        dbRecord.tenant === filter.tenant &&
+        dbRecord.role === filter.role &&
+        dbRecord.status === filter.status &&
+        dbRecord.isDeleted === filter.isDeleted &&
+        noGoogleId &&
+        notLocked;
+
+      if (!matches) {
+        return null;
+      }
+
+      Object.assign(dbRecord, update.$set);
+      return { ...dbRecord };
+    });
+
+    const res = await postLink(
+      { credential: TEST_CREDENTIAL, currentPassword: TEST_PASSWORD },
+      token
+    );
+
+    expect(updateSpy).toHaveBeenCalledTimes(1);
+    expect(res.status).toBe(409);
+    expect(res.body.message).toBe(
+      'Your account details changed during verification. Please sign in again and retry linking your Google account.'
+    );
+    expect(JSON.stringify(res.body)).not.toContain(initialUser.password);
+    expect(JSON.stringify(res.body)).not.toContain(TEST_CREDENTIAL);
+    expect(dbRecord.googleId).not.toBe('google-link-sub-12345');
   });
 
   it.each([

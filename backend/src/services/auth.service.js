@@ -773,13 +773,26 @@ class AuthService {
     }
 
     const expectedTenantId = user.tenant ? user.tenant._id || user.tenant : null;
+    const expectedRoleId = user.role ? user.role._id || user.role : null;
+
+    if (!expectedRoleId || !user.password) {
+      throw new ApiError(
+        StatusCodes.CONFLICT,
+        AUTH_MESSAGES.GOOGLE.LINK_STATE_CHANGED
+      );
+    }
 
     let linkedUser;
     try {
       linkedUser = await authRepository.linkGoogleIdAtomically(
         user._id,
         googleUser.googleId,
-        expectedTenantId
+        {
+          email: normalizedUserEmail,
+          passwordHash: user.password,
+          tenantId: expectedTenantId,
+          roleId: expectedRoleId,
+        }
       );
     } catch (error) {
       if (error?.code === 11000) {
@@ -794,7 +807,7 @@ class AuthService {
     if (!linkedUser) {
       throw new ApiError(
         StatusCodes.CONFLICT,
-        AUTH_MESSAGES.GOOGLE.ALREADY_LINKED
+        AUTH_MESSAGES.GOOGLE.LINK_STATE_CHANGED
       );
     }
 
