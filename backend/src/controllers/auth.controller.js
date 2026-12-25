@@ -41,6 +41,36 @@ const login = asyncHandler(async (req, res) => {
         AUTH_MESSAGES.LOGIN.SUCCESS
     );
 });
+
+/**
+ * Login User with Google ID Token
+ */
+const googleLogin = asyncHandler(async (req, res) => {
+    const { credential } = req.body;
+
+    const result = await authService.googleLogin(credential);
+
+    if (result.outcome !== 'AUTHENTICATED') {
+        return res.status(result.statusCode).json({
+            success: false,
+            statusCode: result.statusCode,
+            message: result.message,
+            code: result.data.code,
+            data: result.data,
+        });
+    }
+
+    return ApiResponse.success(
+        res,
+        {
+            user: result.user,
+            accessToken: result.accessToken,
+            refreshToken: result.refreshToken,
+            tenantId: result.tenantId,
+        },
+        AUTH_MESSAGES.LOGIN.SUCCESS
+    );
+});
 /**
  * Refresh Access Token
  */
@@ -163,6 +193,7 @@ const updateProfile = asyncHandler(async (req, res) => {
 export default {
     register,
     login,
+    googleLogin,
     refreshToken,
     logout,
     forgotPassword,
