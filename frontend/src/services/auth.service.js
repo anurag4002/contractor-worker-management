@@ -53,6 +53,19 @@ const authService = {
     return data;
   },
 
+  linkGoogleAccount: async (credential, currentPassword) => {
+    const { data } = await axios.post(
+      "/auth/google/link",
+      {
+        credential,
+        currentPassword,
+      },
+      { skipErrorToast: true }
+    );
+
+    return data;
+  },
+
   logout: async () => {
     const { data } = await axios.post(
       "/auth/logout"

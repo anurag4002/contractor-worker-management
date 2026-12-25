@@ -125,6 +125,24 @@ class AuthRepository {
   }
 
   /**
+   * Find user profile by id with googleId selected internally
+   * so googleLinked can be derived without exposing sensitive fields.
+   */
+  async findUserProfileById(userId) {
+    return await User.findOne({
+      _id: userId,
+      isDeleted: false,
+    })
+      .select('+googleId')
+      .populate({
+        path: 'role',
+        populate: {
+          path: 'permissions',
+        },
+      });
+  }
+
+  /**
    * Find user by id
    */
   async findById(userId) {
