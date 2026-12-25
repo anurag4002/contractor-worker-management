@@ -10,10 +10,11 @@ import {
   FiEyeOff,
   FiMapPin,
   FiBriefcase,
+  FiCheckCircle,
 } from "react-icons/fi";
 
 import { useAuth } from "../../context/AuthContext";
-import { showSuccess, showError } from "../../components/common/toast";
+import { showSuccess, showError, showInfo, showWarning } from "../../components/common/toast";
 import FormError from "../../components/ui/FormError";
 
 import RegisterIntro from "./RegisterIntro";
@@ -51,12 +52,26 @@ import {
   PlanName,
   PlanPrice,
   TrialBadge,
+  GoogleVerifiedBanner,
+  GoogleBannerContent,
+  SwitchAccountButton,
+  FieldHelperText,
+  GoogleRegistrationNote,
 } from "./Register.style";
 
 const Register = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { register } = useAuth();
+  const {
+    register,
+    pendingGoogleRegistration,
+    clearGoogleRegistration,
+  } = useAuth();
+
+  const isGoogleRegistration = Boolean(
+    pendingGoogleRegistration?.credential &&
+    pendingGoogleRegistration?.profile?.email
+  );
 
   const billingCycleParam = searchParams.get("billingCycle");
   const billingCycle = billingCycleParam === "YEARLY" || billingCycleParam === "MONTHLY"
@@ -66,9 +81,13 @@ const Register = () => {
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [formData, setFormData] = useState({
-    fullName: "",
-    email: "",
+  const [formData, setFormData] = useState(() => ({
+    fullName: isGoogleRegistration
+      ? pendingGoogleRegistration.profile.name || ""
+      : "",
+    email: isGoogleRegistration
+      ? pendingGoogleRegistration.profile.email
+      : "",
     mobileNumber: "",
     username: "",
     password: "",
@@ -79,10 +98,14 @@ const Register = () => {
     district: "",
     state: "",
     pincode: "",
-  });
+  }));
   const [fieldErrors, setFieldErrors] = useState({});
 
   const handleChange = ({ target }) => {
+    if (isGoogleRegistration && target.name === "email") {
+      return;
+    }
+
     setFormData((prev) => ({
       ...prev,
       [target.name]: target.value,
@@ -92,6 +115,22 @@ const Register = () => {
       delete next[target.name];
       return next;
     });
+  };
+
+  const handleUseAnotherAccount = () => {
+    clearGoogleRegistration();
+    setFormData((prev) => ({
+      ...prev,
+      fullName: "",
+      email: "",
+    }));
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      delete next.fullName;
+      delete next.email;
+      return next;
+    });
+    showInfo("Google account cleared. You can register with another account.");
   };
 
   const validateForm = () => {
@@ -137,6 +176,13 @@ const Register = () => {
     e.stopPropagation();
 
     if (loading) return;
+
+    if (isGoogleRegistration) {
+      showWarning(
+        "Google registration submission is not enabled yet. No account was created."
+      );
+      return;
+    }
 
     console.log('[REGISTER-V2] React handleSubmit fired');
 
@@ -235,6 +281,23 @@ const Register = () => {
               <TrialBadge>7-Day Free Trial</TrialBadge>
             </PlanBadge>
 
+            {isGoogleRegistration && (
+              <GoogleVerifiedBanner role="status" aria-live="polite">
+                <GoogleBannerContent>
+                  <FiCheckCircle size={18} aria-hidden="true" />
+                  <span>
+                    Your Google account is verified. Complete your profile to continue.
+                  </span>
+                </GoogleBannerContent>
+                <SwitchAccountButton
+                  type="button"
+                  onClick={handleUseAnotherAccount}
+                >
+                  Use another account
+                </SwitchAccountButton>
+              </GoogleVerifiedBanner>
+            )}
+
             <RegisterForm onSubmit={handleSubmit}>
               <InputGroup>
                 <FieldLabel htmlFor="register-companyName" $required>
@@ -302,12 +365,19 @@ const Register = () => {
                     value={formData.email}
                     onChange={handleChange}
                     required
+                    readOnly={isGoogleRegistration}
+                    aria-readonly={isGoogleRegistration}
                     disabled={loading}
                   />
                   {fieldErrors.email && (
                     <FormError error={fieldErrors.email} />
                   )}
                 </InputWrapper>
+                {isGoogleRegistration && (
+                  <FieldHelperText>
+                    Verified via Google and cannot be changed.
+                  </FieldHelperText>
+                )}
               </InputGroup>
 
               <InputGroup>
@@ -493,8 +563,21 @@ const Register = () => {
                 </InputGroup>
               </AddressFieldsGrid>
 
-              <RegisterButton type="submit" disabled={loading}>
-                {loading ? "Starting Free Trial..." : "Start Free Trial"}
+              {isGoogleRegistration && (
+                <GoogleRegistrationNote role="status">
+                  Google registration submission is not yet available. No account will be created until the secure backend handler is enabled.
+                </GoogleRegistrationNote>
+              )}
+
+              <RegisterButton
+                type="submit"
+                disabled={loading || isGoogleRegistration}
+              >
+                {isGoogleRegistration
+                  ? "Google Registration Coming Soon"
+                  : loading
+                    ? "Starting Free Trial..."
+                    : "Start Free Trial"}
               </RegisterButton>
             </RegisterForm>
 

@@ -30,6 +30,7 @@ export const AuthProvider = ({ children }) => {
   });
 
   const [loading, setLoading] = useState(true);
+  const [pendingGoogleRegistration, setPendingGoogleRegistration] = useState(null);
 
   useEffect(() => {
     const handleAuthCleared = () => {
@@ -66,6 +67,33 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const clearGoogleRegistration = () => {
+    setPendingGoogleRegistration(null);
+  };
+
+  const startGoogleRegistration = ({ credential, profile }) => {
+    const normalizedCredential =
+      typeof credential === "string" ? credential.trim() : "";
+    const email =
+      typeof profile?.email === "string" ? profile.email.trim().toLowerCase() : "";
+
+    if (!normalizedCredential || !email) {
+      setPendingGoogleRegistration(null);
+      return false;
+    }
+
+    setPendingGoogleRegistration({
+      credential: normalizedCredential,
+      profile: {
+        email,
+        name: typeof profile?.name === "string" ? profile.name.trim() : "",
+        avatar: typeof profile?.avatar === "string" ? profile.avatar : "",
+      },
+    });
+
+    return true;
+  };
+
   const clearAuthStorage = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("accessToken");
@@ -99,6 +127,7 @@ export const AuthProvider = ({ children }) => {
 
   const login = async (payload) => {
     clearAuthStorage();
+    clearGoogleRegistration();
 
     const response = await authService.login(payload);
     persistAuthSession(response);
@@ -122,6 +151,7 @@ export const AuthProvider = ({ children }) => {
       throw new Error("Invalid authentication response from server.");
     }
 
+    clearGoogleRegistration();
     persistAuthSession(response);
 
     return response;
@@ -129,6 +159,7 @@ export const AuthProvider = ({ children }) => {
 
   const register = async (payload) => {
     const response = await authService.register(payload);
+    clearGoogleRegistration();
     persistAuthSession(response);
 
     return response;
@@ -141,6 +172,7 @@ export const AuthProvider = ({ children }) => {
       console.error(error);
     }
     clearAuthStorage();
+    clearGoogleRegistration();
     setUser(null);
   };
 
@@ -182,6 +214,9 @@ export const AuthProvider = ({ children }) => {
         loading,
         login,
         googleLogin,
+        pendingGoogleRegistration,
+        startGoogleRegistration,
+        clearGoogleRegistration,
         register,
         logout,
         checkAdmin,
