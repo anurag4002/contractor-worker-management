@@ -162,6 +162,28 @@ export const googleLoginSchema = Joi.object({
 });
 
 /**
+ * Google Account Linking Validation
+ */
+export const googleLinkSchema = Joi.object({
+  credential: Joi.string()
+    .trim()
+    .required()
+    .messages({
+      'string.base': 'Google credential must be a string.',
+      'string.empty': 'Google credential is required.',
+      'any.required': 'Google credential is required.',
+    }),
+
+  currentPassword: Joi.string()
+    .required()
+    .messages({
+      'string.base': 'Current password must be a string.',
+      'string.empty': 'Current password is required.',
+      'any.required': 'Current password is required.',
+    }),
+}).unknown(false);
+
+/**
  * Refresh Token Validation
  */
 export const refreshTokenSchema = Joi.object({

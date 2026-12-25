@@ -84,6 +84,25 @@ const googleLogin = asyncHandler(async (req, res) => {
         AUTH_MESSAGES.LOGIN.SUCCESS
     );
 });
+
+/**
+ * Link Google Account to Authenticated User
+ */
+const linkGoogleAccount = asyncHandler(async (req, res) => {
+    const { credential, currentPassword } = req.body;
+
+    const result = await authService.linkGoogleAccount(
+        req.user.userId,
+        credential,
+        currentPassword
+    );
+
+    return ApiResponse.success(
+        res,
+        result,
+        AUTH_MESSAGES.GOOGLE.LINK_SUCCESS
+    );
+});
 /**
  * Refresh Access Token
  */
@@ -208,6 +227,7 @@ export default {
     googleRegister,
     login,
     googleLogin,
+    linkGoogleAccount,
     refreshToken,
     logout,
     forgotPassword,

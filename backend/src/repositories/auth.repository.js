@@ -483,6 +483,62 @@ async findUserByIdWithPassword(userId) {
     isDeleted: false,
   }).select('+password');
 }
+
+  /**
+   * Find user with password and googleId for account linking.
+   * Includes soft-deleted records so callers can explicitly reject them.
+   */
+  async findUserForGoogleLink(userId) {
+    return await User.findOne({
+      _id: userId,
+    })
+      .select('+password +googleId')
+      .populate({
+        path: 'role',
+        populate: {
+          path: 'permissions',
+          match: {
+            isDeleted: false,
+            status: 'ACTIVE',
+          },
+        },
+      })
+      .populate('tenant');
+  }
+
+  /**
+   * Atomically link a Google ID only if the account is active, not deleted,
+   * matches the expected tenant, and has no googleId linked yet.
+   */
+  async linkGoogleIdAtomically(userId, googleId, expectedTenantId = undefined) {
+    const filter = {
+      _id: userId,
+      isDeleted: false,
+      status: 'ACTIVE',
+      $or: [
+        { googleId: { $exists: false } },
+        { googleId: null },
+      ],
+    };
+
+    if (expectedTenantId !== undefined) {
+      filter.tenant = expectedTenantId;
+    }
+
+    return await User.findOneAndUpdate(
+      filter,
+      {
+        $set: {
+          googleId,
+          isEmailVerified: true,
+        },
+      },
+      {
+        returnDocument: 'after',
+        runValidators: true,
+      }
+    );
+  }
 }
 
 export default new AuthRepository();
