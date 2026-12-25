@@ -20,6 +20,8 @@ import {
   hashPassword,
 } from '../common/utils/password.util.js';
 
+import { verifyGoogleToken } from '../common/utils/googleAuth.util.js';
+
 import { v4 as uuidv4 } from 'uuid';
 
 import { generateRandomToken } from '../common/utils/token.util.js';
@@ -296,6 +298,143 @@ class AuthService {
   }
 
   /**
+   * Strip sensitive fields before returning user data to clients
+   */
+  _sanitizeUser(user) {
+    if (!user) {
+      return user;
+    }
+
+    const plainUser =
+      typeof user.toObject === 'function' ? user.toObject() : { ...user };
+
+    delete plainUser.password;
+    delete plainUser.refreshTokenHash;
+    delete plainUser.passwordResetTokenHash;
+    delete plainUser.googleId;
+
+    return plainUser;
+  }
+
+  /**
+   * Shared account, role, and lock checks for login flows
+   */
+  async _validateUserForLogin(user) {
+    if (user.isDeleted) {
+      throw new ApiError(
+        StatusCodes.FORBIDDEN,
+        AUTH_MESSAGES.LOGIN.ACCOUNT_INACTIVE
+      );
+    }
+
+    if (user.status !== 'ACTIVE') {
+      throw new ApiError(
+        StatusCodes.FORBIDDEN,
+        AUTH_MESSAGES.LOGIN.ACCOUNT_INACTIVE
+      );
+    }
+
+    if (!user.role || user.role.isDeleted) {
+      throw new ApiError(
+        StatusCodes.FORBIDDEN,
+        AUTH_MESSAGES.ROLE.NOT_FOUND
+      );
+    }
+
+    if (user.role.status !== 'ACTIVE') {
+      throw new ApiError(
+        StatusCodes.FORBIDDEN,
+        AUTH_MESSAGES.ROLE.INACTIVE
+      );
+    }
+
+    if (user.lockUntil) {
+      if (user.lockUntil.getTime() <= Date.now()) {
+        await authRepository.unlockAccount(user._id);
+
+        user.failedLoginAttempts = 0;
+        user.lockUntil = null;
+      } else {
+        throw new ApiError(
+          StatusCodes.FORBIDDEN,
+          AUTH_MESSAGES.LOGIN.ACCOUNT_LOCKED
+        );
+      }
+    }
+  }
+
+  /**
+   * Validate tenant access and status for non-SUPER_ADMIN accounts
+   */
+  async _validateTenantAccess(user) {
+    if (user.role?.code === 'SUPER_ADMIN') {
+      return;
+    }
+
+    if (!user.tenant) {
+      throw new ApiError(
+        StatusCodes.FORBIDDEN,
+        AUTH_MESSAGES.GOOGLE.TENANT_REQUIRED
+      );
+    }
+
+    const tenantDoc =
+      typeof user.tenant === 'object' && user.tenant.status !== undefined
+        ? user.tenant
+        : await Tenant.findById(user.tenant._id || user.tenant);
+
+    if (!tenantDoc || tenantDoc.isDeleted) {
+      throw new ApiError(
+        StatusCodes.FORBIDDEN,
+        AUTH_MESSAGES.GOOGLE.TENANT_NOT_FOUND
+      );
+    }
+
+    if (tenantDoc.status !== 'ACTIVE') {
+      throw new ApiError(
+        StatusCodes.FORBIDDEN,
+        AUTH_MESSAGES.GOOGLE.TENANT_INACTIVE
+      );
+    }
+  }
+
+  /**
+   * Issue JWT tokens, persist hashed refresh token, update last login,
+   * and return sanitized user session payload
+   */
+  async _issueLoginTokens(user) {
+    const tenantId = user.tenant ? user.tenant._id || user.tenant : null;
+
+    const payload = {
+      userId: user._id,
+      email: user.email,
+      role: user.role.code,
+      tenantId,
+    };
+
+    const accessToken = generateAccessToken(payload);
+    const refreshToken = generateRefreshToken(payload);
+
+    const hashedRefreshToken = await hashPassword(refreshToken);
+
+    await authRepository.saveRefreshToken(
+      user._id,
+      hashedRefreshToken
+    );
+
+    await authRepository.updateLastLogin(user._id);
+
+    const loggedInUser = await authRepository.findUserById(user._id);
+
+    return {
+      user: this._sanitizeUser(loggedInUser),
+      accessToken,
+      refreshToken,
+      tenantId,
+    };
+  }
+
+  /**
    * Login User
    */
   async login(loginData) {
@@ -312,45 +451,7 @@ class AuthService {
       );
     }
 
-    // Check account status
-    if (user.status !== 'ACTIVE') {
-      throw new ApiError(
-        StatusCodes.FORBIDDEN,
-        AUTH_MESSAGES.LOGIN.ACCOUNT_INACTIVE
-      );
-    }
-
-    // Continue in Part 2...
-        // Check role
-    if (!user.role) {
-      throw new ApiError(
-        StatusCodes.FORBIDDEN,
-        AUTH_MESSAGES.ROLE.NOT_FOUND
-      );
-    }
-
-    if (user.role.status !== 'ACTIVE') {
-      throw new ApiError(
-        StatusCodes.FORBIDDEN,
-        AUTH_MESSAGES.ROLE.INACTIVE
-      );
-    }
-
-    // Check if account is locked
-    if (user.lockUntil) {
-      // Lock expired → unlock account
-      if (user.lockUntil.getTime() <= Date.now()) {
-        await authRepository.unlockAccount(user._id);
-
-        user.failedLoginAttempts = 0;
-        user.lockUntil = null;
-      } else {
-        throw new ApiError(
-          StatusCodes.FORBIDDEN,
-          AUTH_MESSAGES.LOGIN.ACCOUNT_LOCKED
-        );
-      }
-    }
+    await this._validateUserForLogin(user);
 
     // Compare password
     const isPasswordMatched =
@@ -398,49 +499,62 @@ class AuthService {
       user._id
     );
 
-    const tenantId = user.tenant ? user.tenant._id || user.tenant : null;
+    return await this._issueLoginTokens(user);
+  }
 
-    // Prepare JWT Payload
-    const payload = {
-      userId: user._id,
-      email: user.email,
-      role: user.role.code,
-      tenantId,
-    };
+  /**
+   * Login User via verified Google ID token
+   * Never automatically links accounts by email or creates incomplete users.
+   */
+  async googleLogin(credential) {
+    const googleUser = await verifyGoogleToken(credential);
 
-    // Generate Tokens
-    const accessToken =
-      generateAccessToken(payload);
-
-    const refreshToken =
-      generateRefreshToken(payload);
-
-    // Hash Refresh Token
-    const hashedRefreshToken =
-      await hashPassword(refreshToken);
-
-    // Save Refresh Token
-    await authRepository.saveRefreshToken(
-      user._id,
-      hashedRefreshToken
+    const linkedUser = await authRepository.findByGoogleId(
+      googleUser.googleId
     );
 
-    // Update Last Login
-    await authRepository.updateLastLogin(
-      user._id
-    );
+    if (linkedUser) {
+      await this._validateUserForLogin(linkedUser);
+      await this._validateTenantAccess(linkedUser);
 
-    // Fetch Updated User
-    const loggedInUser =
-      await authRepository.findUserById(
-        user._id
-      );
+      await authRepository.resetFailedLoginAttempts(linkedUser._id);
+
+      const session = await this._issueLoginTokens(linkedUser);
+
+      return {
+        outcome: 'AUTHENTICATED',
+        ...session,
+      };
+    }
+
+    const normalizedEmail = googleUser.email.trim().toLowerCase();
+    const existingEmailUser =
+      await authRepository.findUserByEmail(normalizedEmail);
+
+    if (existingEmailUser) {
+      return {
+        outcome: 'ACCOUNT_LINK_REQUIRED',
+        statusCode: StatusCodes.CONFLICT,
+        message: AUTH_MESSAGES.GOOGLE.ACCOUNT_LINK_REQUIRED,
+        data: {
+          code: 'ACCOUNT_LINK_REQUIRED',
+          email: normalizedEmail,
+        },
+      };
+    }
 
     return {
-      user: loggedInUser,
-      accessToken,
-      refreshToken,
-      tenantId,
+      outcome: 'REGISTRATION_REQUIRED',
+      statusCode: StatusCodes.NOT_FOUND,
+      message: AUTH_MESSAGES.GOOGLE.REGISTRATION_REQUIRED,
+      data: {
+        code: 'REGISTRATION_REQUIRED',
+        profile: {
+          email: normalizedEmail,
+          name: googleUser.name,
+          avatar: googleUser.avatar,
+        },
+      },
     };
   }
 

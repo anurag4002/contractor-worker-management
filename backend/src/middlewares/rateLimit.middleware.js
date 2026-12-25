@@ -23,5 +23,5 @@ export const loginLimiter = rateLimit({
     statusCode: 429,
     message: 'Too many login attempts. Please try again later.',
   },
-  keyGenerator: ipKeyGenerator,
+  keyGenerator: (req) => ipKeyGenerator(req.ip),
 });

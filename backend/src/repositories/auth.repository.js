@@ -77,6 +77,28 @@ class AuthRepository {
   }
 
   /**
+   * Find user by Google account identifier
+   * Includes soft-deleted accounts so callers can explicitly reject them.
+   */
+  async findByGoogleId(googleId) {
+    return await User.findOne({
+      googleId,
+    })
+      .select('+googleId')
+      .populate({
+        path: 'role',
+        populate: {
+          path: 'permissions',
+          match: {
+            isDeleted: false,
+            status: 'ACTIVE',
+          },
+        },
+      })
+      .populate('tenant');
+  }
+
+  /**
    * Count active users
    */
   async countUsers() {

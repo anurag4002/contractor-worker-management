@@ -12,6 +12,17 @@ const AUTH_MESSAGES = {
       'Your account is inactive. Please contact the administrator.',
   },
 
+  GOOGLE: {
+    ACCOUNT_LINK_REQUIRED:
+      'An account with this email already exists. Please sign in with your password to link your Google account.',
+    REGISTRATION_REQUIRED:
+      'No account is linked to this Google account. Please register first.',
+    TENANT_REQUIRED: 'Tenant context is required for this account.',
+    TENANT_NOT_FOUND: 'Associated tenant account not found.',
+    TENANT_INACTIVE:
+      'Your organization account is inactive or suspended. Please contact the administrator.',
+  },
+
   LOGOUT: {
     SUCCESS: 'Logout successful.',
   },

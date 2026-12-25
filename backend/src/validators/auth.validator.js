@@ -121,6 +121,20 @@ export const loginSchema = Joi.object({
 });
 
 /**
+ * Google Login Validation
+ */
+export const googleLoginSchema = Joi.object({
+  credential: Joi.string()
+    .trim()
+    .required()
+    .messages({
+      'string.base': 'Google credential must be a string.',
+      'string.empty': 'Google credential is required.',
+      'any.required': 'Google credential is required.',
+    }),
+});
+
+/**
  * Refresh Token Validation
  */
 export const refreshTokenSchema = Joi.object({
