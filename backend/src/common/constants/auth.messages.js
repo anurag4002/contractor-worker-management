@@ -24,6 +24,8 @@ const AUTH_MESSAGES = {
       'This Google account is already linked to another user.',
     ALREADY_LINKED:
       'A Google account is already linked to your account.',
+    LINK_STATE_CHANGED:
+      'Your account details changed during verification. Please sign in again and retry linking your Google account.',
     INVALID_PASSWORD: 'Current password is incorrect.',
     TENANT_REQUIRED: 'Tenant context is required for this account.',
     TENANT_NOT_FOUND: 'Associated tenant account not found.',

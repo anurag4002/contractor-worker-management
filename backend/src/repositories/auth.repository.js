@@ -507,23 +507,43 @@ async findUserByIdWithPassword(userId) {
   }
 
   /**
-   * Atomically link a Google ID only if the account is active, not deleted,
-   * matches the expected tenant, and has no googleId linked yet.
+   * Atomically link a Google ID only if the verified account state still
+   * matches (user ID, normalized email, password hash, tenant, role, ACTIVE,
+   * not deleted, not currently locked, and no existing googleId).
    */
-  async linkGoogleIdAtomically(userId, googleId, expectedTenantId = undefined) {
+  async linkGoogleIdAtomically(userId, googleId, expectedState = {}) {
+    const {
+      email,
+      passwordHash,
+      tenantId,
+      roleId,
+      now = new Date(),
+    } = expectedState;
+
     const filter = {
       _id: userId,
-      isDeleted: false,
+      email,
+      password: passwordHash,
+      tenant: tenantId,
+      role: roleId,
       status: 'ACTIVE',
-      $or: [
-        { googleId: { $exists: false } },
-        { googleId: null },
+      isDeleted: false,
+      $and: [
+        {
+          $or: [
+            { googleId: { $exists: false } },
+            { googleId: null },
+          ],
+        },
+        {
+          $or: [
+            { lockUntil: { $exists: false } },
+            { lockUntil: null },
+            { lockUntil: { $lte: now } },
+          ],
+        },
       ],
     };
-
-    if (expectedTenantId !== undefined) {
-      filter.tenant = expectedTenantId;
-    }
 
     return await User.findOneAndUpdate(
       filter,
