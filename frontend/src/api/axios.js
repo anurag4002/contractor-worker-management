@@ -2,15 +2,26 @@ import axios from "axios";
 import { showError } from "../utils/toastService";
 import { getFriendlyMessage } from "../utils/errorMapper";
 
-const PUBLIC_AUTH_PATHS = [
+const PUBLIC_AUTH_PATHS = new Set([
   "/auth/login",
-  "/auth/google/register",
   "/auth/google",
+  "/auth/google/register",
   "/auth/register",
   "/auth/forgot-password",
   "/auth/reset-password",
   "/auth/refresh-token",
-];
+]);
+
+const GOOGLE_LINK_PATH = "/auth/google/link";
+
+// Exact 401 messages produced by authMiddleware / errorHandler for invalid or
+// expired JWT sessions (distinct from wrong current password or Google token errors).
+const SESSION_EXPIRED_MESSAGES = new Set([
+  "token expired",
+  "invalid token",
+  "invalid token.",
+  "authentication is required.",
+]);
 
 const resolveBaseURL = () => {
   const envBase = import.meta.env.VITE_API_URL;
@@ -22,6 +33,92 @@ const resolveBaseURL = () => {
 
 const API_BASE_URL = resolveBaseURL();
 
+const getBaseOriginAndPath = (baseURL = API_BASE_URL) => {
+  const fallbackOrigin =
+    typeof window !== "undefined" && window.location?.origin
+      ? window.location.origin
+      : "http://localhost";
+
+  const parsed = new URL(baseURL || "/api/v1", fallbackOrigin);
+  const normalizedPath = parsed.pathname.replace(/\/+$/, "");
+
+  return {
+    origin: parsed.origin,
+    basePath: normalizedPath === "/" ? "" : normalizedPath,
+  };
+};
+
+const resolveRequestTarget = (url, baseURL = API_BASE_URL) => {
+  if (typeof url !== "string" || !url.trim()) {
+    return null;
+  }
+
+  const { origin: trustedOrigin, basePath } = getBaseOriginAndPath(baseURL);
+  const baseHref = `${trustedOrigin}${basePath ? `${basePath}/` : "/"}`;
+
+  let parsed;
+  try {
+    parsed = new URL(url.trim(), baseHref);
+  } catch {
+    return null;
+  }
+
+  let pathname = parsed.pathname.replace(/\/+$/, "") || "/";
+  if (basePath && (pathname === basePath || pathname.startsWith(`${basePath}/`))) {
+    pathname = pathname.slice(basePath.length) || "/";
+  }
+
+  return {
+    origin: parsed.origin,
+    isTrustedOrigin: parsed.origin === trustedOrigin,
+    pathname: pathname.toLowerCase(),
+  };
+};
+
+const isPublicAuthEndpoint = (url, baseURL = API_BASE_URL) => {
+  const target = resolveRequestTarget(url, baseURL);
+  if (!target || !target.isTrustedOrigin) {
+    return false;
+  }
+
+  return PUBLIC_AUTH_PATHS.has(target.pathname);
+};
+
+const stripAuthorizationHeader = (config) => {
+  if (!config?.headers) return;
+
+  if (typeof config.headers.delete === "function") {
+    config.headers.delete("Authorization");
+  } else {
+    delete config.headers.Authorization;
+    delete config.headers.authorization;
+  }
+};
+
+const shouldAttemptTokenRefresh = (error, originalRequest) => {
+  if (error?.response?.status !== 401 || !originalRequest || originalRequest._retry) {
+    return false;
+  }
+
+  const baseURL = originalRequest.baseURL || API_BASE_URL;
+  const target = resolveRequestTarget(originalRequest.url, baseURL);
+
+  if (!target?.isTrustedOrigin || isPublicAuthEndpoint(originalRequest.url, baseURL)) {
+    return false;
+  }
+
+  if (target.pathname === GOOGLE_LINK_PATH) {
+    const message =
+      typeof error.response?.data?.message === "string"
+        ? error.response.data.message.trim().toLowerCase()
+        : "";
+
+    return SESSION_EXPIRED_MESSAGES.has(message);
+  }
+
+  return true;
+};
+
 const axiosInstance = axios.create({
   baseURL: API_BASE_URL,
   timeout: 15000,
@@ -29,11 +126,6 @@ const axiosInstance = axios.create({
     "Content-Type": "application/json",
   },
 });
-
-if (typeof window !== "undefined") {
-  // eslint-disable-next-line no-console
-  console.log("[API] Base URL:", API_BASE_URL);
-}
 
 /*
 |--------------------------------------------------------------------------
@@ -43,21 +135,12 @@ if (typeof window !== "undefined") {
 
 axiosInstance.interceptors.request.use(
   (config) => {
-    const isPublicAuth = PUBLIC_AUTH_PATHS.some((path) =>
-      config.url?.startsWith(path)
-    );
+    const baseURL = config.baseURL || API_BASE_URL;
+    const target = resolveRequestTarget(config.url, baseURL);
+    const isPublicAuth = isPublicAuthEndpoint(config.url, baseURL);
 
-    console.log('[Axios] Request:', {
-      method: config.method?.toUpperCase(),
-      url: config.url,
-      baseURL: config.baseURL,
-      fullURL: config.baseURL ? `${config.baseURL}${config.url}` : config.url,
-    });
-
-    if (isPublicAuth) {
-      if (config.headers) {
-        delete config.headers.Authorization;
-      }
+    if (isPublicAuth || !target?.isTrustedOrigin) {
+      stripAuthorizationHeader(config);
       return config;
     }
 
@@ -67,16 +150,9 @@ axiosInstance.interceptors.request.use(
       localStorage.getItem("jwt") ||
       localStorage.getItem("authToken");
 
-    console.info('[AUTH DEBUG] Frontend token check', {
-      url: config.url,
-      hasToken: !!token,
-      tokenLength: token?.length || 0,
-      tokenSource: localStorage.getItem("token") ? 'token' : localStorage.getItem("accessToken") ? 'accessToken' : localStorage.getItem("jwt") ? 'jwt' : localStorage.getItem("authToken") ? 'authToken' : null,
-    });
-
     if (token) {
-      if (config.headers && typeof config.headers.set === 'function') {
-        config.headers.set('Authorization', `Bearer ${token}`);
+      if (config.headers && typeof config.headers.set === "function") {
+        config.headers.set("Authorization", `Bearer ${token}`);
       } else {
         config.headers.Authorization = `Bearer ${token}`;
       }
@@ -94,30 +170,12 @@ axiosInstance.interceptors.request.use(
 */
 
 axiosInstance.interceptors.response.use(
-  (response) => {
-    console.log('[Axios] Response:', {
-      method: response.config.method?.toUpperCase(),
-      url: response.config.url,
-      status: response.status,
-    });
-    return response;
-  },
+  (response) => response,
 
   async (error) => {
-    console.error('[Axios] Response error:', {
-      method: error.config?.method?.toUpperCase(),
-      url: error.config?.url,
-      status: error.response?.status,
-      data: error.response?.data,
-    });
-
     const originalRequest = error.config;
 
-    const isPublicAuth = PUBLIC_AUTH_PATHS.some((path) =>
-      originalRequest.url?.startsWith(path)
-    );
-
-    if (error.response?.status === 401 && !originalRequest._retry && !isPublicAuth) {
+    if (shouldAttemptTokenRefresh(error, originalRequest)) {
       originalRequest._retry = true;
 
       try {
@@ -150,8 +208,8 @@ axiosInstance.interceptors.response.use(
           newRefreshToken
         );
 
-        if (originalRequest.headers && typeof originalRequest.headers.set === 'function') {
-          originalRequest.headers.set('Authorization', `Bearer ${accessToken}`);
+        if (originalRequest.headers && typeof originalRequest.headers.set === "function") {
+          originalRequest.headers.set("Authorization", `Bearer ${accessToken}`);
         } else {
           originalRequest.headers.Authorization = `Bearer ${accessToken}`;
         }
@@ -187,4 +245,5 @@ axiosInstance.interceptors.response.use(
   }
 );
 
+export { isPublicAuthEndpoint, shouldAttemptTokenRefresh };
 export default axiosInstance;
