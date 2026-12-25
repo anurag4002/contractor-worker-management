@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   FiEye,
   FiEyeOff,
@@ -12,7 +12,13 @@ import { useAuth } from "../../context/AuthContext";
 import useForm from "../../hooks/useForm";
 import useFormErrors from "../../hooks/useFormErrors";
 import { validateLogin } from "../../validators/auth.validator";
-import { showSuccess, showError } from "../../components/common/toast";
+import {
+  showSuccess,
+  showError,
+  showWarning,
+  showInfo,
+} from "../../components/common/toast";
+import { getFriendlyMessage, hasTechnicalDetails } from "../../utils/errorMapper";
 import FormError from "../../components/ui/FormError";
 
 import LoginIntro from "./LoginIntro";
@@ -40,18 +46,86 @@ import {
   SignInButton,
   OrDivider,
   GoogleLoginWrapper,
+  GoogleLoadingText,
   RegisterLink,
   RegisterAnchor,
   CardFooter,
 } from "./Login.style";
 
+const getGoogleLoginFeedback = (error) => {
+  const status = error?.response?.status;
+  const responseData = error?.response?.data;
+  const code = responseData?.code || responseData?.data?.code;
+  const serverMessage =
+    typeof responseData?.message === "string"
+      ? responseData.message.trim()
+      : "";
+
+  if (status === 409 && code === "ACCOUNT_LINK_REQUIRED") {
+    return {
+      type: "warning",
+      message:
+        "An account with this email already exists. Please sign in with your password to link Google.",
+    };
+  }
+
+  if (status === 404 && code === "REGISTRATION_REQUIRED") {
+    return {
+      type: "info",
+      message: "No account found. Please register first.",
+    };
+  }
+
+  if (status === 400) {
+    return {
+      type: "error",
+      message:
+        serverMessage && !hasTechnicalDetails(serverMessage)
+          ? serverMessage
+          : "Invalid Google sign-in request. Please try again.",
+    };
+  }
+
+  if (status === 401) {
+    return {
+      type: "error",
+      message: "Google authentication failed. Please try again.",
+    };
+  }
+
+  if (status === 403) {
+    return {
+      type: "error",
+      message:
+        serverMessage && !hasTechnicalDetails(serverMessage)
+          ? serverMessage
+          : "Your account cannot access this workspace right now. Please contact the administrator.",
+    };
+  }
+
+  if (status === 429) {
+    return {
+      type: "error",
+      message: "Too many login attempts. Please try again later.",
+    };
+  }
+
+  return {
+    type: "error",
+    message: getFriendlyMessage(error),
+  };
+};
+
 const Login = () => {
   const navigate = useNavigate();
 
-  const { login } = useAuth();
+  const { login, googleLogin } = useAuth();
 
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
+  const googleSubmitLockRef = useRef(false);
+  const isBusy = isSubmitting || isGoogleSubmitting;
 
   const {
     values,
@@ -74,10 +148,27 @@ const Login = () => {
     clearFieldError(e.target.name);
   };
 
+  const completeLoginRedirect = (response) => {
+    const user = response?.data?.data?.user || response?.data?.user || {};
+    const role = user?.role?.code || user?.role;
+
+    showSuccess("Logged in successfully.");
+
+    if (role === "SUPER_ADMIN") {
+      navigate("/super-admin/dashboard", {
+        replace: true,
+      });
+    } else {
+      navigate("/dashboard", {
+        replace: true,
+      });
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (!validateForm()) {
+    if (isBusy || !validateForm()) {
       return;
     }
 
@@ -94,20 +185,7 @@ const Login = () => {
         return;
       }
 
-      const user = response?.data?.data?.user || response?.data?.user || {};
-      const role = user?.role?.code || user?.role;
-
-      showSuccess("Logged in successfully.");
-
-      if (role === "SUPER_ADMIN") {
-        navigate("/super-admin/dashboard", {
-          replace: true,
-        });
-      } else {
-        navigate("/dashboard", {
-          replace: true,
-        });
-      }
+      completeLoginRedirect(response);
     } catch (error) {
       handleError(error);
     } finally {
@@ -115,13 +193,42 @@ const Login = () => {
     }
   };
 
-  const handleGoogleSuccess = (credentialResponse) => {
-    if (!credentialResponse?.credential) {
+  const handleGoogleSuccess = async (credentialResponse) => {
+    const credential =
+      typeof credentialResponse?.credential === "string"
+        ? credentialResponse.credential.trim()
+        : "";
+
+    if (!credential) {
       showError("Google sign-in failed. No credential received.");
       return;
     }
 
-    console.log("Google credential received");
+    if (googleSubmitLockRef.current || isBusy) {
+      return;
+    }
+
+    try {
+      googleSubmitLockRef.current = true;
+      setIsGoogleSubmitting(true);
+
+      const response = await googleLogin(credential);
+
+      completeLoginRedirect(response);
+    } catch (error) {
+      const feedback = getGoogleLoginFeedback(error);
+
+      if (feedback.type === "warning") {
+        showWarning(feedback.message);
+      } else if (feedback.type === "info") {
+        showInfo(feedback.message);
+      } else {
+        showError(feedback.message);
+      }
+    } finally {
+      googleSubmitLockRef.current = false;
+      setIsGoogleSubmitting(false);
+    }
   };
 
   const handleGoogleError = () => {
@@ -163,7 +270,7 @@ const Login = () => {
                     autoComplete="email"
                     value={values.email}
                     onChange={handleInputChange}
-                    disabled={isSubmitting}
+                    disabled={isBusy}
                   />
                 </InputWrapper>
                 <FormError error={errors.email || apiErrors.email} />
@@ -185,12 +292,12 @@ const Login = () => {
                     autoComplete="current-password"
                     value={values.password}
                     onChange={handleInputChange}
-                    disabled={isSubmitting}
+                    disabled={isBusy}
                   />
                   <PasswordToggle
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
-                    disabled={isSubmitting}
+                    disabled={isBusy}
                     aria-label={showPassword ? "Hide password" : "Show password"}
                     aria-pressed={showPassword}
                   >
@@ -207,7 +314,7 @@ const Login = () => {
                     name="remember"
                     checked={values.remember}
                     onChange={handleInputChange}
-                    disabled={isSubmitting}
+                    disabled={isBusy}
                     autoComplete="remember-token"
                   />
                   Remember me
@@ -217,7 +324,7 @@ const Login = () => {
                 </ForgotLink>
               </OptionsRow>
 
-               <SignInButton type="submit" disabled={isSubmitting}>
+               <SignInButton type="submit" disabled={isBusy}>
                  {isSubmitting ? "Signing in..." : "Sign in"}
                </SignInButton>
             </LoginForm>
@@ -226,7 +333,7 @@ const Login = () => {
               <span>OR</span>
             </OrDivider>
 
-            <GoogleLoginWrapper>
+            <GoogleLoginWrapper $disabled={isBusy} aria-busy={isGoogleSubmitting}>
               <GoogleLogin
                 onSuccess={handleGoogleSuccess}
                 onError={handleGoogleError}
@@ -236,6 +343,11 @@ const Login = () => {
                 text="continue_with"
               />
             </GoogleLoginWrapper>
+            {isGoogleSubmitting && (
+              <GoogleLoadingText role="status" aria-live="polite">
+                Signing in with Google...
+              </GoogleLoadingText>
+            )}
 
             <RegisterLink>
               Don't have an account?{" "}
