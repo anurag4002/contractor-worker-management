@@ -461,6 +461,46 @@ export const SignInButton = styled.button`
   }
 `;
 
+export const OrDivider = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 1.35rem 0;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+
+  &::before,
+  &::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  span {
+    flex-shrink: 0;
+  }
+`;
+
+export const GoogleLoginWrapper = styled.div`
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 2.5rem;
+
+  > div {
+    max-width: 100%;
+  }
+
+  iframe {
+    max-width: 100%;
+  }
+`;
+
 export const RegisterLink = styled.div`
   margin-top: 1.5rem;
   text-align: center;

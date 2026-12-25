@@ -13,7 +13,7 @@ import ReportProvider from "./context/ReportContext";
 import NotificationProvider from "./context/NotificationContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { SearchProvider } from "./context/SearchContext";
-
+import { GoogleOAuthProvider } from "@react-oauth/google";
 import "./index.css";
 import "./styles/themes.css";
 
@@ -31,7 +31,11 @@ ReactDOM.createRoot(
                   <ReportProvider>
                     <NotificationProvider>
                       <SearchProvider>
-                        <App />
+                        <GoogleOAuthProvider
+                          clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}
+                        >
+                          <App />
+                        </GoogleOAuthProvider>
                       </SearchProvider>
                     </NotificationProvider>
                   </ReportProvider>

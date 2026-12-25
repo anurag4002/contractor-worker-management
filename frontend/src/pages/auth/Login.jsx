@@ -6,6 +6,7 @@ import {
   FiMail,
 } from "react-icons/fi";
 import { useNavigate } from "react-router-dom";
+import { GoogleLogin } from "@react-oauth/google";
 
 import { useAuth } from "../../context/AuthContext";
 import useForm from "../../hooks/useForm";
@@ -37,6 +38,8 @@ import {
   RememberLabel,
   ForgotLink,
   SignInButton,
+  OrDivider,
+  GoogleLoginWrapper,
   RegisterLink,
   RegisterAnchor,
   CardFooter,
@@ -110,6 +113,19 @@ const Login = () => {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleGoogleSuccess = (credentialResponse) => {
+    if (!credentialResponse?.credential) {
+      showError("Google sign-in failed. No credential received.");
+      return;
+    }
+
+    console.log("Google credential received");
+  };
+
+  const handleGoogleError = () => {
+    showError("Google sign-in failed. Please try again.");
   };
 
   const currentYear = new Date().getFullYear();
@@ -205,6 +221,21 @@ const Login = () => {
                  {isSubmitting ? "Signing in..." : "Sign in"}
                </SignInButton>
             </LoginForm>
+
+            <OrDivider>
+              <span>OR</span>
+            </OrDivider>
+
+            <GoogleLoginWrapper>
+              <GoogleLogin
+                onSuccess={handleGoogleSuccess}
+                onError={handleGoogleError}
+                theme="outline"
+                size="large"
+                shape="rectangular"
+                text="continue_with"
+              />
+            </GoogleLoginWrapper>
 
             <RegisterLink>
               Don't have an account?{" "}
