@@ -35,6 +35,21 @@ const userSchema = new mongoose.Schema(
       select: false,
     },
 
+    googleId: {
+      type: String,
+      trim: true,
+      select: false,
+      validate: {
+        validator(value) {
+          if (value === undefined) {
+            return true;
+          }
+          return typeof value === 'string' && value.trim().length > 0;
+        },
+        message: 'Google ID must be a non-empty string',
+      },
+    },
+
     role: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Role',
@@ -153,6 +168,15 @@ userSchema.index(
   {
     unique: true,
     sparse: true,
+  }
+);
+userSchema.index(
+  { googleId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      googleId: { $type: 'string' },
+    },
   }
 );
 
