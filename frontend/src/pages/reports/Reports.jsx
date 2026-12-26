@@ -1,12 +1,13 @@
-import React, { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import useSites from "../../hooks/useSites";
+import RouteFallback from "../../components/common/RouteFallback";
 
-import WorkerReport from "../../components/reports/WorkerReport";
-import AttendanceReport from "../../components/reports/AttendanceReport";
-import PayrollReport from "../../components/reports/PayrollReport";
-import SiteReport from "../../components/reports/SiteReport";
-import DashboardReport from "../../components/reports/DashboardReport";
-import ExportPanel from "../../components/reports/ExportPanel";
+const WorkerReport = lazy(() => import("../../components/reports/WorkerReport"));
+const AttendanceReport = lazy(() => import("../../components/reports/AttendanceReport"));
+const PayrollReport = lazy(() => import("../../components/reports/PayrollReport"));
+const SiteReport = lazy(() => import("../../components/reports/SiteReport"));
+const DashboardReport = lazy(() => import("../../components/reports/DashboardReport"));
+const ExportPanel = lazy(() => import("../../components/reports/ExportPanel"));
 
 import {
   ReportsContainer,
@@ -74,12 +75,14 @@ const Reports = () => {
 
       <Section>
         <Card>
-          {activeTab === "dashboard" && <DashboardReport />}
-          {activeTab === "workers" && <WorkerReport sites={sitesData} />}
-          {activeTab === "attendance" && <AttendanceReport sites={sitesData} />}
-          {activeTab === "payroll" && <PayrollReport sites={sitesData} />}
-          {activeTab === "sites" && <SiteReport />}
-          {activeTab === "export" && <ExportPanel />}
+          <Suspense fallback={<RouteFallback label="Loading report..." />}>
+            {activeTab === "dashboard" && <DashboardReport />}
+            {activeTab === "workers" && <WorkerReport sites={sitesData} />}
+            {activeTab === "attendance" && <AttendanceReport sites={sitesData} />}
+            {activeTab === "payroll" && <PayrollReport sites={sitesData} />}
+            {activeTab === "sites" && <SiteReport />}
+            {activeTab === "export" && <ExportPanel />}
+          </Suspense>
         </Card>
       </Section>
     </ReportsContainer>

@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Outlet } from "react-router-dom";
 
 import SuperAdminSidebar from "./SuperAdminSidebar";
+import ErrorBoundary from "../../components/common/ErrorBoundary";
+import RouteFallback from "../../components/common/RouteFallback";
 
 import {
   LayoutWrapper,
@@ -55,7 +57,11 @@ const SuperAdminLayout = () => {
           <TopBarTitle>Platform Administration</TopBarTitle>
         </TopBar>
         <MainContent>
-          <Outlet />
+          <ErrorBoundary>
+            <Suspense fallback={<RouteFallback />}>
+              <Outlet />
+            </Suspense>
+          </ErrorBoundary>
         </MainContent>
       </ContentWrapper>
     </LayoutWrapper>

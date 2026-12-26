@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import useReport from "../../hooks/useReport";
 import { exportToExcel } from "../../utils/export.utils";
 import useExport from "../../hooks/useExport";
@@ -25,6 +25,8 @@ const SiteReport = () => {
     const { downloading, exportSitesPdf } = useExport();
     const [filters, setFilters] = useState({ search: "", status: "", city: "", state: "" });
     const [page, setPage] = useState(1);
+    const [exportingExcel, setExportingExcel] = useState(false);
+    const excelLockRef = useRef(false);
 
     useEffect(() => {
         const params = { page, limit: 10 };
@@ -38,9 +40,12 @@ const SiteReport = () => {
     const data = Array.isArray(siteReport) ? siteReport : [];
     const set = (k, v) => { setFilters((p) => ({ ...p, [k]: v })); setPage(1); };
 
-    const handleExcel = () => {
+    const handleExcel = async () => {
+        if (excelLockRef.current || exportingExcel) return;
         try {
-            exportToExcel(
+            excelLockRef.current = true;
+            setExportingExcel(true);
+            const exported = await exportToExcel(
                 data.map((s) => ({
                     Name: s.siteName || "",
                     Code: s.siteCode || "",
@@ -51,10 +56,15 @@ const SiteReport = () => {
                 })),
                 "Site_Report"
             );
-            showSuccess("Site Report exported to Excel.");
+            if (exported) {
+                showSuccess("Site Report exported to Excel.");
+            }
         } catch (err) {
             console.error(err);
             showError("Failed to export Site Report.");
+        } finally {
+            excelLockRef.current = false;
+            setExportingExcel(false);
         }
     };
 
@@ -101,7 +111,9 @@ const SiteReport = () => {
                     Clear
                 </Button>
                 <FilterControls>
-                    <Button variant="primary" onClick={handleExcel}><FiDownload /> Excel</Button>
+                    <Button variant="primary" onClick={handleExcel} disabled={exportingExcel}>
+                        <FiDownload /> {exportingExcel ? "Exporting…" : "Excel"}
+                    </Button>
                     <Button variant="ghost" onClick={handlePDF} disabled={downloading.sitesPdf}><FiFileText /> PDF</Button>
                 </FilterControls>
             </FilterBar>

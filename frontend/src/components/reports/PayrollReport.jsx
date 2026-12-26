@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import useReport from "../../hooks/useReport";
 import { exportToExcel } from "../../utils/export.utils";
 import useExport from "../../hooks/useExport";
@@ -22,6 +22,8 @@ const PayrollReport = ({ sites = [] }) => {
     const { downloading, exportPayrollPdf } = useExport();
     const [filters, setFilters] = useState({ status: "", site: "", attendanceMonth: "", attendanceYear: "" });
     const [page, setPage] = useState(1);
+    const [exportingExcel, setExportingExcel] = useState(false);
+    const excelLockRef = useRef(false);
 
     useEffect(() => {
         const params = { page, limit: 10 };
@@ -35,9 +37,12 @@ const PayrollReport = ({ sites = [] }) => {
     const data = Array.isArray(payrollReport) ? payrollReport : [];
     const set = (k, v) => { setFilters((p) => ({ ...p, [k]: v })); setPage(1); };
 
-    const handleExcel = () => {
+    const handleExcel = async () => {
+        if (excelLockRef.current || exportingExcel) return;
         try {
-            exportToExcel(
+            excelLockRef.current = true;
+            setExportingExcel(true);
+            const exported = await exportToExcel(
                 data.map((p) => ({
                     Worker: p.worker?.fullName || "",
                     Site: p.site?.siteName || "",
@@ -49,10 +54,15 @@ const PayrollReport = ({ sites = [] }) => {
                 })),
                 "Payroll_Report"
             );
-            showSuccess("Payroll Report exported to Excel.");
+            if (exported) {
+                showSuccess("Payroll Report exported to Excel.");
+            }
         } catch (err) {
             console.error(err);
             showError("Failed to export Payroll Report.");
+        } finally {
+            excelLockRef.current = false;
+            setExportingExcel(false);
         }
     };
 
@@ -97,7 +107,9 @@ const PayrollReport = ({ sites = [] }) => {
                     Clear
                 </Button>
                 <FilterControls>
-                    <Button variant="primary" onClick={handleExcel}><FiDownload /> Excel</Button>
+                    <Button variant="primary" onClick={handleExcel} disabled={exportingExcel}>
+                        <FiDownload /> {exportingExcel ? "Exporting…" : "Excel"}
+                    </Button>
                     <Button variant="ghost" onClick={handlePDF} disabled={downloading.payrollPdf}><FiFileText /> PDF</Button>
                 </FilterControls>
             </FilterBar>

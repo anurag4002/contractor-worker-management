@@ -1,23 +1,25 @@
-import { useRef } from "react";
-import { motion, useInView, useReducedMotion } from "framer-motion";
+import {
+  useInViewObserver,
+  usePrefersReducedMotion,
+} from "../../hooks/useInViewObserver";
 
 export const ScrollReveal = ({ children, delay = 0 }) => {
-  const ref = useRef(null);
-  const isInView = useInView(ref, { once: true, amount: 0.2 });
-  const shouldReduceMotion = useReducedMotion();
+  const [ref, isInView] = useInViewObserver({ threshold: 0.12, once: true });
+  const shouldReduceMotion = usePrefersReducedMotion();
+  const visible = isInView || shouldReduceMotion;
 
   return (
-    <motion.div
+    <div
       ref={ref}
-      initial={shouldReduceMotion ? { opacity: 1, y: 0 } : { opacity: 0, y: 40 }}
-      animate={
-        isInView || shouldReduceMotion
-          ? { opacity: 1, y: 0 }
-          : { opacity: 0, y: 40 }
-      }
-      transition={{ duration: 0.6, ease: "easeOut", delay: shouldReduceMotion ? 0 : delay }}
+      style={{
+        opacity: visible ? 1 : 0,
+        transform: visible ? "translateY(0)" : "translateY(24px)",
+        transition: shouldReduceMotion
+          ? "none"
+          : `opacity 0.5s ease-out ${delay}s, transform 0.5s ease-out ${delay}s`,
+      }}
     >
       {children}
-    </motion.div>
+    </div>
   );
 };

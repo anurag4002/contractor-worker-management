@@ -308,7 +308,7 @@ const Register = () => {
   const togglePassword = (setter) => () => setter((prev) => !prev);
 
   return (
-    <RegisterPage>
+    <RegisterPage as="main">
       <RegisterWrapper>
         <LeftSection>
           <RegisterIntro onIntroComplete={() => {}} />

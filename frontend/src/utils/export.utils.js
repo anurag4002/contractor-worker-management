@@ -1,62 +1,28 @@
-import * as XLSX from "xlsx";
-
-import { saveAs } from "file-saver";
-
-export const exportToExcel = (
-  data,
-  fileName = "Report"
-) => {
-
+export const exportToExcel = async (data, fileName = "Report") => {
   if (!data || data.length === 0) {
-
-    return;
-
+    return false;
   }
 
-  const worksheet =
-    XLSX.utils.json_to_sheet(data);
+  const [XLSX, fileSaverModule] = await Promise.all([
+    import("xlsx"),
+    import("file-saver"),
+  ]);
+  const saveAs = fileSaverModule.saveAs || fileSaverModule.default;
 
-  const workbook =
-    XLSX.utils.book_new();
+  const worksheet = XLSX.utils.json_to_sheet(data);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, "Report");
 
-  XLSX.utils.book_append_sheet(
+  const excelBuffer = XLSX.write(workbook, {
+    bookType: "xlsx",
+    type: "array",
+  });
 
-    workbook,
+  const fileData = new Blob([excelBuffer], {
+    type:
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
 
-    worksheet,
-
-    "Report"
-
-  );
-
-  const excelBuffer =
-    XLSX.write(workbook, {
-
-      bookType: "xlsx",
-
-      type: "array",
-
-    });
-
-  const fileData = new Blob(
-
-    [excelBuffer],
-
-    {
-
-      type:
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-
-    }
-
-  );
-
-  saveAs(
-
-    fileData,
-
-    `${fileName}.xlsx`
-
-  );
-
+  saveAs(fileData, `${fileName}.xlsx`);
+  return true;
 };

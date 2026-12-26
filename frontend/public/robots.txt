@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://contractor-worker-management.vercel.app/sitemap.xml

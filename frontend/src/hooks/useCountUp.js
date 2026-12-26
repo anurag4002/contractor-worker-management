@@ -7,16 +7,20 @@ const useCountUp = (end, duration = 800, shouldStart = true, formatter = null) =
   });
 
   useEffect(() => {
-    if (!shouldStart) return;
+    if (!shouldStart) return undefined;
 
+    let animationFrame = null;
     const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (prefersReducedMotion) {
-      setDisplay(formatter ? formatter(end) : end);
-      return;
+      animationFrame = requestAnimationFrame(() => {
+        setDisplay(formatter ? formatter(end) : end);
+      });
+      return () => {
+        if (animationFrame) cancelAnimationFrame(animationFrame);
+      };
     }
 
     let startTime = null;
-    let animationFrame = null;
 
     const animate = (timestamp) => {
       if (!startTime) startTime = timestamp;

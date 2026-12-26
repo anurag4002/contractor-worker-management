@@ -11,8 +11,40 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <meta name="theme-color" content="#3b82f6" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="preload" as="image" href="/images/landing-construction-team.webp" type="image/webp" fetchpriority="high" />
     <title>Contractor Worker Management System</title>
+    <meta
+      name="description"
+      content="Manage construction workers, attendance, payroll, salaries and project sites in one contractor management dashboard."
+    />
+    <meta name="robots" content="index, follow" />
+    <link
+      rel="canonical"
+      href="https://contractor-worker-management.vercel.app/"
+    />
+    <meta property="og:title" content="Contractor Worker Management System" />
+    <meta
+      property="og:description"
+      content="Manage workers, attendance, payroll and construction sites from one dashboard."
+    />
+    <meta property="og:type" content="website" />
+    <meta
+      property="og:url"
+      content="https://contractor-worker-management.vercel.app/"
+    />
+    <meta
+      property="og:image"
+      content="https://contractor-worker-management.vercel.app/images/landing-construction-team.webp"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Contractor Worker Management System" />
+    <meta
+      name="twitter:description"
+      content="Manage workers, attendance, payroll and construction sites from one dashboard."
+    />
+    <meta
+      name="twitter:image"
+      content="https://contractor-worker-management.vercel.app/images/landing-construction-team.webp"
+    />
     <script>
       (function() {
         var h = document.documentElement;
@@ -23,6 +55,17 @@
             h.classList.remove('dark');
           }
         } catch (e) {}
+        if (window.location.pathname === '/') {
+          var l = document.createElement('link');
+          l.rel = 'preload';
+          l.as = 'image';
+          l.type = 'image/webp';
+          l.fetchPriority = 'high';
+          l.href = window.matchMedia && window.matchMedia('(max-width: 768px)').matches
+            ? '/images/landing-construction-team-mobile.webp'
+            : '/images/landing-construction-team.webp';
+          document.head.appendChild(l);
+        }
       })();
     </script>
     <style>

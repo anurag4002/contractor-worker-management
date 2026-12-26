@@ -1,5 +1,8 @@
 import { useRef, useState, useEffect } from "react";
-import { useInView, useReducedMotion } from "framer-motion";
+import {
+  useInViewObserver,
+  usePrefersReducedMotion,
+} from "../../hooks/useInViewObserver";
 
 const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
 
@@ -16,16 +19,15 @@ export const AnimatedNumber = ({
   duration = 1400,
   delay = 0,
 }) => {
-  const ref = useRef(null);
-  const isInView = useInView(ref, { once: true, amount: 0.25 });
-  const shouldReduceMotion = useReducedMotion();
+  const [ref, isInView] = useInViewObserver({ threshold: 0.25, once: true });
+  const shouldReduceMotion = usePrefersReducedMotion();
   const animationRef = useRef(null);
   const hasAnimated = useRef(false);
 
-  const [display, setDisplay] = useState(() => formatValue(0, format));
+  const [display, setDisplay] = useState(() => formatValue(value, format));
 
   useEffect(() => {
-    if (shouldReduceMotion || !isInView) return;
+    if (shouldReduceMotion || !isInView || hasAnimated.current) return undefined;
 
     const startAnimation = () => {
       if (hasAnimated.current) return;
@@ -65,23 +67,12 @@ export const AnimatedNumber = ({
     };
   }, [shouldReduceMotion, isInView, value, duration, delay, format]);
 
-  if (shouldReduceMotion) {
-    return (
-      <span
-        ref={ref}
-        style={{ fontVariantNumeric: "tabular-nums", display: "inline-block" }}
-      >
-        {formatValue(value, format)}
-      </span>
-    );
-  }
-
   return (
     <span
       ref={ref}
       style={{ fontVariantNumeric: "tabular-nums", display: "inline-block" }}
     >
-      {display}
+      {shouldReduceMotion ? formatValue(value, format) : display}
     </span>
   );
 };

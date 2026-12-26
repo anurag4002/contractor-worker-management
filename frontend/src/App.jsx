@@ -1,14 +1,28 @@
+import { lazy, Suspense, useEffect, useState } from "react";
 import AppRoutes from "./routes/AppRoutes";
-import Toast from "./components/common/Toast.jsx";
-import { SubscriptionProvider } from "./context/SubscriptionContext";
+
+const Toast = lazy(() => import("./components/common/Toast.jsx"));
 
 function App() {
+  const [toastReady, setToastReady] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(() => setToastReady(true), { timeout: 1500 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = setTimeout(() => setToastReady(true), 500);
+    return () => clearTimeout(timer);
+  }, []);
+
   return (
     <>
-      <SubscriptionProvider>
-        <AppRoutes />
-        <Toast />
-      </SubscriptionProvider>
+      <AppRoutes />
+      {toastReady && (
+        <Suspense fallback={null}>
+          <Toast />
+        </Suspense>
+      )}
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { FiCalendar, FiDownload, FiRefreshCw, FiAlertCircle } from "react-icons/fi";
 import { showError } from "../../components/common/toast";
@@ -6,8 +6,11 @@ import { showError } from "../../components/common/toast";
 import dashboardService from "../../services/dashboard.service";
 import useAttendance from "../../hooks/useAttendance";
 import useExport from "../../hooks/useExport";
-import DashboardCharts from "../../components/dashboardcharts/DashboardCharts";
 import StatCard from "../../components/statcard/StatCard";
+
+const DashboardCharts = lazy(
+  () => import("../../components/dashboardcharts/DashboardCharts")
+);
 import { useSearch } from "../../context/SearchContext";
 import { useAuth } from "../../context/AuthContext";
 
@@ -319,11 +322,28 @@ const Dashboard = () => {
         />
       </StatsGrid>
 
-      <DashboardCharts
-        attendanceChart={attendanceChart}
-        payrollChart={payrollChart}
-        siteWorkersChart={siteWorkersChart}
-      />
+      <Suspense
+        fallback={
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 24rem), 1fr))",
+              gap: "1rem",
+              marginTop: "1rem",
+            }}
+          >
+            <SkeletonBlock height="20rem" radius="1rem" />
+            <SkeletonBlock height="20rem" radius="1rem" />
+            <SkeletonBlock height="20rem" radius="1rem" />
+          </div>
+        }
+      >
+        <DashboardCharts
+          attendanceChart={attendanceChart}
+          payrollChart={payrollChart}
+          siteWorkersChart={siteWorkersChart}
+        />
+      </Suspense>
 
       <DashboardGrid>
 
