@@ -201,6 +201,8 @@ describe('Password reset security flow (/api/v1/auth/forgot-password & /reset-pa
     const { token, payload } = extractTokenFromFetchCall(fetchSpy, 0);
     expect(token).toBeTruthy();
     expect(payload.text).toContain(`${VALID_FRONTEND_URL}/reset-password?token=`);
+    expect(fetchSpy.mock.calls[0][1].redirect).toBe('error');
+    expect(fetchSpy.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
 
     const logged = collectAllLogStrings(logSpies);
     expect(logged).not.toContain(token);
@@ -355,7 +357,13 @@ describe('Password reset security flow (/api/v1/auth/forgot-password & /reset-pa
       .post('/api/v1/auth/forgot-password')
       .send({ email: 'contractor@example.com' });
 
-    expect(failRes.status).toBe(502);
+    expect(failRes.status).toBe(200);
+    expect(failRes.body).toEqual({
+      success: true,
+      statusCode: 200,
+      message: GENERIC_MESSAGE,
+      data: { message: GENERIC_MESSAGE },
+    });
     expect(clearByIdSpy).toHaveBeenCalledTimes(1);
     expect(store.users[0].passwordResetTokenId).toBeNull();
     expect(store.users[0].passwordResetTokenHash).toBeNull();
@@ -372,8 +380,9 @@ describe('Password reset security flow (/api/v1/auth/forgot-password & /reset-pa
     });
 
     let callNumber = 0;
-    const fetchSpy = jest.fn().mockImplementation(async () => {
+    const fetchSpy = jest.fn().mockImplementation(async (_url, options) => {
       callNumber += 1;
+      expect(options.redirect).toBe('error');
       if (callNumber === 1) {
         markFirstFetchStarted();
         await firstFetchGate;
@@ -397,7 +406,8 @@ describe('Password reset security flow (/api/v1/auth/forgot-password & /reset-pa
 
     releaseFirstFetch();
     const resA = await reqA;
-    expect(resA.status).toBe(502);
+    expect(resA.status).toBe(200);
+    expect(resA.body).toEqual(resB.body);
 
     const { token: tokenA } = extractTokenFromFetchCall(fetchSpy, 0);
     const { token: tokenB } = extractTokenFromFetchCall(fetchSpy, 1);
@@ -418,6 +428,132 @@ describe('Password reset security flow (/api/v1/auth/forgot-password & /reset-pa
     expect(logged).not.toContain(tokenA);
     expect(logged).not.toContain(tokenB);
     expect(logged).not.toContain('super-secret-webhook-key');
+  });
+
+  it('enforces HTTPS, rejects credentials and loopback hosts for webhook URL in production, and aborts hung webhooks on bounded timeout', async () => {
+    const store = createStatefulUserStore([
+      {
+        _id: '507f1f77bcf86cd799439011',
+        fullName: 'Contractor Admin',
+        email: 'contractor@example.com',
+        passwordResetTokenId: null,
+        passwordResetTokenHash: null,
+        passwordResetTokenExpires: null,
+        isDeleted: false,
+      },
+    ]);
+
+    jest
+      .spyOn(authRepository, 'findUserByEmail')
+      .mockImplementation((email) => Promise.resolve(store.findByEmail(email)));
+    const saveSpy = jest
+      .spyOn(authRepository, 'savePasswordResetToken')
+      .mockImplementation((...args) =>
+        Promise.resolve(store.saveResetToken(...args))
+      );
+    const clearByIdSpy = jest
+      .spyOn(authRepository, 'clearPasswordResetTokenById')
+      .mockImplementation((...args) =>
+        Promise.resolve(store.clearResetTokenById(...args))
+      );
+    const loggerErrorSpy = jest
+      .spyOn(logger, 'error')
+      .mockImplementation(() => logger);
+
+    const fetchSpy = jest.fn();
+    global.fetch = fetchSpy;
+
+    for (const badWebhookUrl of [
+      'http://mailer.example.com/webhook',
+      'https://user:pass@mailer.example.com/webhook',
+      'https://localhost:3000/webhook',
+      'https://127.0.0.1/webhook',
+      'https://[::1]/webhook',
+      'https://mailer.example.com/webhook?key=secret',
+      'not-a-url',
+    ]) {
+      process.env.PASSWORD_RESET_EMAIL_WEBHOOK_URL = badWebhookUrl;
+      const badRes = await request(app)
+        .post('/api/v1/auth/forgot-password')
+        .send({ email: 'contractor@example.com' });
+      expect(badRes.status).toBe(500);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(saveSpy).not.toHaveBeenCalled();
+    }
+
+    // Hung webhook is aborted via AbortSignal after bounded timeout and returns generic 200
+    process.env.PASSWORD_RESET_EMAIL_WEBHOOK_URL = VALID_WEBHOOK_URL;
+    global.fetch = jest.fn().mockImplementation(
+      (_url, options) =>
+        new Promise((_resolve, reject) => {
+          options.signal.addEventListener('abort', () => {
+            const abortError = new Error('The operation was aborted.');
+            abortError.name = 'AbortError';
+            reject(abortError);
+          });
+        })
+    );
+
+    const timeoutRes = await request(app)
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: 'contractor@example.com' });
+
+    expect(timeoutRes.status).toBe(200);
+    expect(timeoutRes.body).toEqual({
+      success: true,
+      statusCode: 200,
+      message: GENERIC_MESSAGE,
+      data: { message: GENERIC_MESSAGE },
+    });
+    expect(clearByIdSpy).toHaveBeenCalledTimes(1);
+    expect(store.users[0].passwordResetTokenId).toBeNull();
+    expect(store.users[0].passwordResetTokenHash).toBeNull();
+    expect(loggerErrorSpy).toHaveBeenCalledWith(
+      '[FORGOT_PASSWORD] Password reset email delivery request failed.',
+      expect.objectContaining({
+        errorName: 'AbortError',
+        timedOut: true,
+      })
+    );
+  });
+
+  it('minimizes response timing differences between registered and unregistered emails', async () => {
+    const store = createStatefulUserStore([
+      {
+        _id: '507f1f77bcf86cd799439011',
+        fullName: 'Registered User',
+        email: 'registered@example.com',
+        isDeleted: false,
+      },
+    ]);
+
+    jest
+      .spyOn(authRepository, 'findUserByEmail')
+      .mockImplementation((email) => Promise.resolve(store.findByEmail(email)));
+    jest
+      .spyOn(authRepository, 'savePasswordResetToken')
+      .mockImplementation((...args) =>
+        Promise.resolve(store.saveResetToken(...args))
+      );
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, status: 200 });
+
+    const t0 = Date.now();
+    const resUnknown = await request(app)
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: 'missing@example.com' });
+    const unknownElapsed = Date.now() - t0;
+
+    const t1 = Date.now();
+    const resKnown = await request(app)
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: 'registered@example.com' });
+    const knownElapsed = Date.now() - t1;
+
+    expect(resUnknown.status).toBe(200);
+    expect(resKnown.status).toBe(200);
+    expect(resUnknown.body).toEqual(resKnown.body);
+    expect(unknownElapsed).toBeGreaterThanOrEqual(200);
+    expect(knownElapsed).toBeGreaterThanOrEqual(200);
   });
 
   it('resolves FRONTEND_URL or CLIENT_URL, never falls back to localhost in production, and rejects untrusted URLs', async () => {

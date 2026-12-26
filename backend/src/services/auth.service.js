@@ -32,6 +32,9 @@ import AUTH_MESSAGES from '../common/constants/auth.messages.js';
 
 import subscriptionService from '../services/subscription.service.js';
 
+const PASSWORD_RESET_WEBHOOK_TIMEOUT_MS = 5000;
+const FORGOT_PASSWORD_MIN_RESPONSE_MS = 250;
+
 class AuthService {
   /**
    * Register User
@@ -920,20 +923,25 @@ class AuthService {
   }
 
   _isLoopbackHostname(hostname) {
-    const normalized = hostname.toLowerCase();
+    const normalized = hostname.toLowerCase().replace(/^\[|\]$/g, '');
     return (
       normalized === 'localhost' ||
-      normalized === '127.0.0.1' ||
       normalized === '0.0.0.0' ||
       normalized === '::1' ||
-      normalized === '[::1]' ||
+      normalized.startsWith('127.') ||
+      normalized.startsWith('::ffff:127.') ||
       normalized.endsWith('.localhost')
     );
   }
 
   _validateTrustedHttpUrl(
     rawUrl,
-    { requireHttps = false, rejectLoopback = false } = {}
+    {
+      requireHttps = false,
+      rejectLoopback = false,
+      allowSearch = false,
+      returnOriginOnly = true,
+    } = {}
   ) {
     if (typeof rawUrl !== 'string') {
       return null;
@@ -951,7 +959,11 @@ class AuthService {
       return null;
     }
 
-    if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+    if (parsed.username || parsed.password || parsed.hash) {
+      return null;
+    }
+
+    if (!allowSearch && parsed.search) {
       return null;
     }
 
@@ -964,7 +976,7 @@ class AuthService {
       return null;
     }
 
-    return parsed.origin;
+    return returnOriginOnly ? parsed.origin : parsed.toString();
   }
 
   _resolveTrustedFrontendUrl() {
@@ -990,6 +1002,7 @@ class AuthService {
   }
 
   _resolvePasswordResetWebhookUrl() {
+    const isProduction = process.env.NODE_ENV === 'production';
     const rawWebhookUrl =
       typeof process.env.PASSWORD_RESET_EMAIL_WEBHOOK_URL === 'string'
         ? process.env.PASSWORD_RESET_EMAIL_WEBHOOK_URL.trim()
@@ -999,23 +1012,35 @@ class AuthService {
       return { configured: false, url: null };
     }
 
-    let parsed;
+    const validatedUrl = this._validateTrustedHttpUrl(rawWebhookUrl, {
+      requireHttps: isProduction,
+      rejectLoopback: isProduction,
+      allowSearch: false,
+      returnOriginOnly: false,
+    });
+
+    return { configured: true, url: validatedUrl };
+  }
+
+  async _padResponseTiming(
+    startedAt,
+    minDurationMs = FORGOT_PASSWORD_MIN_RESPONSE_MS
+  ) {
+    const elapsed = Date.now() - startedAt;
+    const remaining = minDurationMs - elapsed;
+    if (remaining > 0) {
+      await new Promise((resolve) => setTimeout(resolve, remaining));
+    }
+  }
+
+  async _safeClearPasswordResetTokenById(userId, tokenId) {
     try {
-      parsed = new URL(rawWebhookUrl);
+      await authRepository.clearPasswordResetTokenById(userId, tokenId);
     } catch {
-      return { configured: true, url: null };
+      logger.error(
+        '[FORGOT_PASSWORD] Failed to clean up password reset token after delivery failure.'
+      );
     }
-
-    if (
-      parsed.username ||
-      parsed.password ||
-      !['http:', 'https:'].includes(parsed.protocol) ||
-      !parsed.hostname
-    ) {
-      return { configured: true, url: null };
-    }
-
-    return { configured: true, url: parsed.toString() };
   }
 
   _escapeHtml(value) {
@@ -1031,6 +1056,7 @@ class AuthService {
    * Forgot Password
    */
   async forgotPassword(email) {
+    const startedAt = Date.now();
     const genericMessage =
       'If an account exists with this email, a password reset link has been sent.';
 
@@ -1074,9 +1100,12 @@ class AuthService {
       : null;
 
     /**
-     * Never reveal whether account exists
+     * Never reveal whether account exists; perform equivalent hashing work
+     * and enforce minimum response duration to minimize timing differences.
      */
     if (!user) {
+      await hashPassword(generateRandomToken(32));
+      await this._padResponseTiming(startedAt);
       return {
         message: genericMessage,
       };
@@ -1172,11 +1201,19 @@ class AuthService {
       `,
     };
 
+    const controller = new AbortController();
+    const timeoutId = setTimeout(
+      () => controller.abort(),
+      PASSWORD_RESET_WEBHOOK_TIMEOUT_MS
+    );
+
     try {
       const emailResponse = await fetch(
         webhookConfig.url,
         {
           method: 'POST',
+          redirect: 'error',
+          signal: controller.signal,
           headers: {
             'Content-Type': 'application/json',
             ...(process.env.PASSWORD_RESET_EMAIL_WEBHOOK_TOKEN && {
@@ -1188,7 +1225,7 @@ class AuthService {
       );
 
       if (!emailResponse?.ok) {
-        await authRepository.clearPasswordResetTokenById(
+        await this._safeClearPasswordResetTokenById(
           user._id,
           tokenId
         );
@@ -1198,17 +1235,9 @@ class AuthService {
             statusCode: emailResponse?.status ?? null,
           }
         );
-        throw new ApiError(
-          StatusCodes.BAD_GATEWAY,
-          'Unable to send password reset email.'
-        );
       }
     } catch (error) {
-      if (error instanceof ApiError) {
-        throw error;
-      }
-
-      await authRepository.clearPasswordResetTokenById(
+      await this._safeClearPasswordResetTokenById(
         user._id,
         tokenId
       );
@@ -1216,13 +1245,14 @@ class AuthService {
         '[FORGOT_PASSWORD] Password reset email delivery request failed.',
         {
           errorName: error?.name || 'Error',
+          timedOut: error?.name === 'AbortError',
         }
       );
-      throw new ApiError(
-        StatusCodes.BAD_GATEWAY,
-        'Unable to send password reset email.'
-      );
+    } finally {
+      clearTimeout(timeoutId);
     }
+
+    await this._padResponseTiming(startedAt);
 
     return {
       message: genericMessage,
