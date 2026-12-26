@@ -63,9 +63,7 @@ const SuperAdminSidebar = ({ sidebarOpen, onClose }) => {
     setShowLogoutConfirm(false);
     try {
       await logout();
-      setTimeout(() => {
-        navigate("/super-admin/login", { replace: true });
-      }, 1000);
+      navigate("/super-admin/login", { replace: true });
     } catch (err) {
       console.error(err);
     }

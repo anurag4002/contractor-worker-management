@@ -112,7 +112,14 @@ const getGoogleLoginFeedback = (error) => {
 const Login = () => {
   const navigate = useNavigate();
 
-  const { login, googleLogin, startGoogleRegistration } = useAuth();
+  const {
+    login,
+    googleLogin,
+    startGoogleRegistration,
+    isAuthenticated,
+    loading: authLoading,
+    user,
+  } = useAuth();
   const { clientId, locale, scriptLoadedSuccessfully } = useGoogleOAuth();
 
   const [showPassword, setShowPassword] = useState(false);
@@ -124,6 +131,19 @@ const Login = () => {
   const googleButtonRef = useRef(null);
   const initializedGoogleClientRef = useRef(null);
   const isBusy = isSubmitting || isGoogleSubmitting;
+
+  useEffect(() => {
+    if (authLoading || !isAuthenticated || !user) {
+      return;
+    }
+
+    const role = user?.role?.code || user?.role;
+    if (role === "SUPER_ADMIN") {
+      navigate("/super-admin/dashboard", { replace: true });
+    } else {
+      navigate("/dashboard", { replace: true });
+    }
+  }, [authLoading, isAuthenticated, user, navigate]);
 
   const {
     values,

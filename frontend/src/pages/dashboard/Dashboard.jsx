@@ -98,8 +98,10 @@ const Dashboard = () => {
         const status = criticalError?.response?.status;
 
         if (status === 401) {
-          showError('Your session has expired. Please sign in again.');
-          logout();
+          if (!criticalError?._sessionExpiredHandled) {
+            showError('Your session has expired. Please sign in again.');
+            logout();
+          }
         } else if (status === 403) {
           showError("You don't have permission to view the dashboard.");
         } else {

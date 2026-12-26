@@ -78,9 +78,7 @@ const Sidebar = ({ sidebarOpen, onClose }) => {
     setShowLogoutConfirm(false);
     try {
       await logout();
-      setTimeout(() => {
-        navigate("/login", { replace: true });
-      }, 1000);
+      navigate("/login", { replace: true });
     } catch (err) {
       console.error(err);
     }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   FiEye,
@@ -43,10 +43,29 @@ import {
 const SuperAdminLogin = () => {
   const navigate = useNavigate();
 
-  const { login } = useAuth();
+  const {
+    login,
+    clearLocalSession,
+    isAuthenticated,
+    loading: authLoading,
+    user,
+  } = useAuth();
 
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (authLoading || !isAuthenticated || !user) {
+      return;
+    }
+
+    const role = user?.role?.code || user?.role;
+    if (role === "SUPER_ADMIN") {
+      navigate("/super-admin/dashboard", { replace: true });
+    } else {
+      navigate("/dashboard", { replace: true });
+    }
+  }, [authLoading, isAuthenticated, user, navigate]);
 
   const {
     values,
@@ -88,6 +107,7 @@ const SuperAdminLogin = () => {
       const role = user?.role?.code || user?.role;
 
       if (role !== "SUPER_ADMIN") {
+        clearLocalSession();
         showError("Access denied. Super Admin credentials required.");
         return;
       }

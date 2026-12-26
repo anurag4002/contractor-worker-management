@@ -64,7 +64,8 @@ const DashboardLayout = () => {
   const { user } = useAuth();
   const { subscription, isExpired, getDaysRemaining } = useSubscription();
 
-  const isSuperAdmin = user?.role === "SUPER_ADMIN";
+  const isSuperAdmin =
+    user?.role === "SUPER_ADMIN" || user?.role?.code === "SUPER_ADMIN";
 
   const showBanner = subscription && !isSuperAdmin;
 

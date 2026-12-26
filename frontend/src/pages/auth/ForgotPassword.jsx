@@ -128,7 +128,7 @@ const ForgotPassword = () => {
 
         <Footer>
 
-          <Link to="/login">
+          <Link to="/login" replace>
 
             <FiArrowLeft />
 
