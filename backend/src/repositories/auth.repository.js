@@ -468,6 +468,70 @@ class AuthRepository {
       }
     );
   }
+
+  /**
+   * Clear Password Reset Token conditionally by tokenId so failed or expired
+   * token cleanup never invalidates a newer concurrent reset request or active sessions.
+   */
+  async clearPasswordResetTokenById(userId, passwordResetTokenId) {
+    if (!userId || !passwordResetTokenId) {
+      return null;
+    }
+
+    return await User.findOneAndUpdate(
+      {
+        _id: userId,
+        passwordResetTokenId,
+      },
+      {
+        $set: {
+          passwordResetTokenId: null,
+          passwordResetTokenHash: null,
+          passwordResetTokenExpires: null,
+        },
+      },
+      {
+        returnDocument: 'after',
+      }
+    );
+  }
+
+  /**
+   * Atomically consume an active, unexpired reset token by tokenId and update password.
+   */
+  async consumePasswordResetTokenAndUpdatePassword(
+    userId,
+    passwordResetTokenId,
+    hashedPassword,
+    now = new Date()
+  ) {
+    if (!userId || !passwordResetTokenId) {
+      return null;
+    }
+
+    return await User.findOneAndUpdate(
+      {
+        _id: userId,
+        passwordResetTokenId,
+        passwordResetTokenExpires: { $gt: now },
+        isDeleted: false,
+      },
+      {
+        $set: {
+          password: hashedPassword,
+          passwordChangedAt: now,
+          refreshTokenHash: null,
+          passwordResetTokenId: null,
+          passwordResetTokenHash: null,
+          passwordResetTokenExpires: null,
+        },
+      },
+      {
+        returnDocument: 'after',
+        runValidators: true,
+      }
+    );
+  }
   /**
  * Update Password And Clear Refresh Token
  */

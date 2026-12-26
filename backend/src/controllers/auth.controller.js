@@ -139,7 +139,7 @@ const forgotPassword = asyncHandler(async (req, res) => {
 
     return ApiResponse.success(
         res,
-        result,
+        { message: result.message },
         result.message
     );
 });
