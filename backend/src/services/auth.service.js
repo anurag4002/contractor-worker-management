@@ -31,6 +31,8 @@ import AUTH_CONSTANTS from '../common/constants/auth.constants.js';
 import AUTH_MESSAGES from '../common/constants/auth.messages.js';
 
 import subscriptionService from '../services/subscription.service.js';
+import emailService from './email.service.js';
+import { buildPasswordResetEmailTemplate } from '../templates/passwordReset.template.js';
 
 const PASSWORD_RESET_WEBHOOK_TIMEOUT_MS = 5000;
 const FORGOT_PASSWORD_MIN_RESPONSE_MS = 250;
@@ -1043,15 +1045,6 @@ class AuthService {
     }
   }
 
-  _escapeHtml(value) {
-    return String(value)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
-
   /**
    * Forgot Password
    */
@@ -1060,24 +1053,42 @@ class AuthService {
     const genericMessage =
       'If an account exists with this email, a password reset link has been sent.';
 
-    const webhookConfig = this._resolvePasswordResetWebhookUrl();
-    if (!webhookConfig.configured) {
+    const brevoConfig = emailService.getBrevoConfigurationStatus();
+    let deliveryProvider;
+    let webhookUrl = null;
+
+    if (brevoConfig.status === 'configured') {
+      deliveryProvider = 'brevo';
+    } else if (brevoConfig.status === 'invalid') {
       logger.error(
-        '[FORGOT_PASSWORD] Password reset email delivery is not configured.'
+        '[FORGOT_PASSWORD] Brevo email configuration is incomplete or invalid.'
       );
       return {
         message: genericMessage,
       };
-    }
+    } else {
+      const webhookConfig = this._resolvePasswordResetWebhookUrl();
+      if (!webhookConfig.configured) {
+        logger.error(
+          '[FORGOT_PASSWORD] Password reset email delivery is not configured.'
+        );
+        return {
+          message: genericMessage,
+        };
+      }
 
-    if (!webhookConfig.url) {
-      logger.error(
-        '[FORGOT_PASSWORD] Password reset email delivery configuration is invalid.'
-      );
-      throw new ApiError(
-        StatusCodes.INTERNAL_SERVER_ERROR,
-        'Password reset service is not configured.'
-      );
+      if (!webhookConfig.url) {
+        logger.error(
+          '[FORGOT_PASSWORD] Password reset email delivery configuration is invalid.'
+        );
+        throw new ApiError(
+          StatusCodes.INTERNAL_SERVER_ERROR,
+          'Password reset service is not configured.'
+        );
+      }
+
+      deliveryProvider = 'webhook';
+      webhookUrl = webhookConfig.url;
     }
 
     const frontendBaseUrl = this._resolveTrustedFrontendUrl();
@@ -1165,40 +1176,48 @@ class AuthService {
       user.username ||
       'there';
 
+    if (deliveryProvider === 'brevo') {
+      try {
+        await emailService.sendPasswordResetEmail({
+          to: user.email,
+          userName: recipientName,
+          resetLink,
+          expiryMinutes,
+        });
+      } catch (error) {
+        await this._safeClearPasswordResetTokenById(
+          user._id,
+          tokenId
+        );
+        logger.error(
+          '[FORGOT_PASSWORD] Brevo password reset email delivery failed.',
+          {
+            code: error?.code || 'BREVO_DELIVERY_FAILED',
+            statusCode: error?.statusCode ?? null,
+            timedOut: Boolean(error?.timedOut),
+          }
+        );
+      }
+
+      await this._padResponseTiming(startedAt);
+
+      return {
+        message: genericMessage,
+      };
+    }
+
+    const { subject, htmlContent, textContent } =
+      buildPasswordResetEmailTemplate({
+        userName: recipientName,
+        resetLink,
+        expiryMinutes,
+      });
+
     const emailPayload = {
       to: user.email,
-      subject: 'Reset your password',
-
-      text: [
-        `Hi ${recipientName},`,
-        '',
-        `Use this link to reset your password: ${resetLink}`,
-        '',
-        `This link expires in ${expiryMinutes} minutes.`,
-        'If you did not request this, you can ignore this email.',
-      ].join('\n'),
-
-      html: `
-        <p>Hi ${this._escapeHtml(recipientName)},</p>
-
-        <p>Use the link below to reset your password:</p>
-
-        <p>
-          <a href="${resetLink}">
-            Reset Password
-          </a>
-        </p>
-
-        <p>
-          This link expires in
-          ${expiryMinutes} minutes.
-        </p>
-
-        <p>
-          If you did not request this,
-          you can ignore this email.
-        </p>
-      `,
+      subject,
+      text: textContent,
+      html: htmlContent,
     };
 
     const controller = new AbortController();
@@ -1209,7 +1228,7 @@ class AuthService {
 
     try {
       const emailResponse = await fetch(
-        webhookConfig.url,
+        webhookUrl,
         {
           method: 'POST',
           redirect: 'error',
