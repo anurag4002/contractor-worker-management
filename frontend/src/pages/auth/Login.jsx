@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   FiEye,
   FiEyeOff,
@@ -6,9 +6,10 @@ import {
   FiMail,
 } from "react-icons/fi";
 import { useNavigate } from "react-router-dom";
-import { GoogleLogin } from "@react-oauth/google";
+import { useGoogleOAuth } from "@react-oauth/google";
 
 import { useAuth } from "../../context/AuthContext";
+import { useTheme } from "../../context/ThemeContext";
 import useForm from "../../hooks/useForm";
 import useFormErrors from "../../hooks/useFormErrors";
 import { validateLogin } from "../../validators/auth.validator";
@@ -113,11 +114,17 @@ const Login = () => {
   const navigate = useNavigate();
 
   const { login, googleLogin, startGoogleRegistration } = useAuth();
+  const { theme } = useTheme();
+  const { clientId, locale, scriptLoadedSuccessfully } = useGoogleOAuth();
 
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
+  const [googleButtonWidth, setGoogleButtonWidth] = useState(0);
   const googleSubmitLockRef = useRef(false);
+  const googleWrapperRef = useRef(null);
+  const googleButtonRef = useRef(null);
+  const initializedGoogleClientRef = useRef(null);
   const isBusy = isSubmitting || isGoogleSubmitting;
 
   const {
@@ -270,6 +277,112 @@ const Login = () => {
     showError("Google sign-in failed. Please try again.");
   };
 
+  const handleGoogleSuccessRef = useRef(handleGoogleSuccess);
+  const handleGoogleErrorRef = useRef(handleGoogleError);
+
+  useEffect(() => {
+    handleGoogleSuccessRef.current = handleGoogleSuccess;
+    handleGoogleErrorRef.current = handleGoogleError;
+  });
+
+  useEffect(() => {
+    const wrapper = googleWrapperRef.current;
+    if (!wrapper || typeof window === "undefined") {
+      return undefined;
+    }
+
+    const measureWidth = () => {
+      const styles = window.getComputedStyle(wrapper);
+      const horizontalPadding =
+        (parseFloat(styles.paddingLeft) || 0) +
+        (parseFloat(styles.paddingRight) || 0);
+      const availableWidth = wrapper.clientWidth - horizontalPadding;
+      const calculatedWidth = Math.min(400, Math.max(0, Math.floor(availableWidth)));
+      setGoogleButtonWidth((prev) =>
+        prev === calculatedWidth ? prev : calculatedWidth
+      );
+    };
+
+    const frameId = requestAnimationFrame(measureWidth);
+
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measureWidth);
+      return () => {
+        cancelAnimationFrame(frameId);
+        window.removeEventListener("resize", measureWidth);
+      };
+    }
+
+    const observer = new ResizeObserver(() => {
+      measureWidth();
+    });
+    observer.observe(wrapper);
+
+    return () => {
+      cancelAnimationFrame(frameId);
+      observer.disconnect();
+    };
+  }, [theme]);
+
+  useEffect(() => {
+    if (!scriptLoadedSuccessfully || !clientId) {
+      return;
+    }
+
+    const googleAccountsId = window?.google?.accounts?.id;
+    if (
+      !googleAccountsId ||
+      initializedGoogleClientRef.current === clientId
+    ) {
+      return;
+    }
+
+    googleAccountsId.initialize({
+      client_id: clientId,
+      callback: (credentialResponse) => {
+        if (!credentialResponse?.credential) {
+          handleGoogleErrorRef.current();
+          return;
+        }
+        handleGoogleSuccessRef.current({
+          credential: credentialResponse.credential,
+          clientId:
+            credentialResponse.clientId ?? credentialResponse.client_id,
+          select_by: credentialResponse.select_by,
+        });
+      },
+    });
+
+    initializedGoogleClientRef.current = clientId;
+  }, [scriptLoadedSuccessfully, clientId]);
+
+  useEffect(() => {
+    if (!scriptLoadedSuccessfully || !clientId || googleButtonWidth <= 0) {
+      return undefined;
+    }
+
+    const container = googleButtonRef.current;
+    const googleAccountsId = window?.google?.accounts?.id;
+    if (!container || !googleAccountsId) {
+      return undefined;
+    }
+
+    container.innerHTML = "";
+    googleAccountsId.renderButton(container, {
+      type: "standard",
+      theme: theme === "dark" ? "filled_black" : "outline",
+      shape: "pill",
+      size: "large",
+      text: "continue_with",
+      width: String(googleButtonWidth),
+      ...(locale ? { locale } : {}),
+    });
+
+    return () => {
+      container.innerHTML = "";
+    };
+  }, [scriptLoadedSuccessfully, clientId, locale, theme, googleButtonWidth]);
+
   const currentYear = new Date().getFullYear();
 
   return (
@@ -368,15 +481,13 @@ const Login = () => {
               <span>OR</span>
             </OrDivider>
 
-            <GoogleLoginWrapper $disabled={isBusy} aria-busy={isGoogleSubmitting}>
-              <GoogleLogin
-                onSuccess={handleGoogleSuccess}
-                onError={handleGoogleError}
-                theme="outline"
-                size="large"
-                shape="rectangular"
-                text="continue_with"
-              />
+            <GoogleLoginWrapper
+              ref={googleWrapperRef}
+              $disabled={isBusy}
+              inert={isBusy}
+              aria-busy={isGoogleSubmitting}
+            >
+              <div ref={googleButtonRef} />
             </GoogleLoginWrapper>
             {isGoogleSubmitting && (
               <GoogleLoadingText role="status" aria-live="polite">

@@ -465,7 +465,7 @@ export const OrDivider = styled.div`
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  margin: 1.35rem 0;
+  margin: 1.125rem 0;
   color: var(--text-secondary);
   font-size: 0.78rem;
   font-weight: 600;
@@ -487,13 +487,26 @@ export const OrDivider = styled.div`
 
 export const GoogleLoginWrapper = styled.div`
   width: 100%;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  min-height: 2.5rem;
+  min-width: 0;
+  min-height: 48px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  border-radius: 0.8rem;
   opacity: ${({ $disabled }) => ($disabled ? 0.6 : 1)};
   pointer-events: ${({ $disabled }) => ($disabled ? "none" : "auto")};
-  transition: opacity 0.2s;
+  transition: opacity 0.2s, box-shadow 0.2s;
+
+  .dark & {
+    padding-inline: 4px;
+    background: #202124;
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+
+  &:focus-within {
+    outline: 2px solid var(--primary);
+    outline-offset: 3px;
+  }
 
   > div {
     max-width: 100%;
@@ -513,7 +526,7 @@ export const GoogleLoadingText = styled.p`
 `;
 
 export const RegisterLink = styled.div`
-  margin-top: 1.5rem;
+  margin-top: 1.25rem;
   text-align: center;
   font-size: 0.9rem;
   color: var(--text-secondary);
@@ -553,7 +566,7 @@ export const LoginAnchor = styled(Link)`
 `;
 
 export const CardFooter = styled.div`
-  margin-top: 2rem;
+  margin-top: 1.5rem;
   text-align: center;
   color: var(--text-secondary);
   font-size: 0.82rem;
