@@ -721,6 +721,22 @@ export const CardFooter = styled.div`
   text-align: center;
   color: var(--text-secondary);
   font-size: 0.82rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+`;
+
+export const FooterLegalLink = styled(Link)`
+  color: var(--text-secondary);
+  text-decoration: none;
+  font-weight: 500;
+
+  &:hover {
+    color: var(--primary);
+    text-decoration: underline;
+  }
 `;
 
 export const PlanBadge = styled.div`

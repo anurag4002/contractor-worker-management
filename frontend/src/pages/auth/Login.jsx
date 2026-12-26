@@ -49,6 +49,7 @@ import {
   RegisterLink,
   RegisterAnchor,
   CardFooter,
+  FooterLegalLink,
 } from "./Login.style";
 
 const getGoogleLoginFeedback = (error) => {
@@ -392,6 +393,8 @@ const Login = () => {
 
             <CardFooter>
               <span>© {currentYear} Contractor Worker Management</span>
+              <span aria-hidden="true">·</span>
+              <FooterLegalLink to="/privacy-policy">Privacy Policy</FooterLegalLink>
             </CardFooter>
           </LoginCard>
         </RightSection>

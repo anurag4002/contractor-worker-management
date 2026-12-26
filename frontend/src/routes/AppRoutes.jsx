@@ -30,6 +30,7 @@ import Settings from "../pages/settings/Settings";
 import Profile from "../pages/auth/profile/Profile";
 import ChangePassword from "../pages/auth/ChangePassword";
 import LandingPage from "../pages/landing/LandingPage";
+import PrivacyPolicy from "../pages/legal/PrivacyPolicy";
 
 import Pricing from "../pages/subscription/Pricing";
 import Subscription from "../pages/subscription/Subscription";
@@ -93,6 +94,11 @@ const AppRoutes = () => {
       <Route
         path="/super-admin/login"
         element={<SuperAdminLogin />}
+      />
+
+      <Route
+        path="/privacy-policy"
+        element={<PrivacyPolicy />}
       />
 
       {/* Protected Routes */}
