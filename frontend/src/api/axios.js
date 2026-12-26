@@ -9,6 +9,7 @@ const PUBLIC_AUTH_PATHS = new Set([
   "/auth/register",
   "/auth/forgot-password",
   "/auth/reset-password",
+  "/auth/reset-password/validate",
   "/auth/refresh-token",
 ]);
 
@@ -163,6 +164,52 @@ axiosInstance.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
+const clearStoredAuthCredentials = () => {
+  localStorage.removeItem("token");
+  localStorage.removeItem("accessToken");
+  localStorage.removeItem("jwt");
+  localStorage.removeItem("authToken");
+  localStorage.removeItem("refreshToken");
+  localStorage.removeItem("user");
+};
+
+let refreshPromise = null;
+
+const refreshAccessTokenSingleFlight = async () => {
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      const refreshToken = localStorage.getItem("refreshToken");
+      if (!refreshToken) {
+        throw new Error("Refresh token missing");
+      }
+
+      const response = await axios.post(
+        `${API_BASE_URL}/auth/refresh-token`,
+        { refreshToken }
+      );
+
+      const tokenPayload = response?.data?.data || response?.data || {};
+      const { accessToken, refreshToken: newRefreshToken } = tokenPayload;
+
+      if (!accessToken || !newRefreshToken) {
+        throw new Error("Invalid refresh token response");
+      }
+
+      localStorage.setItem("token", accessToken);
+      localStorage.setItem("accessToken", accessToken);
+      localStorage.removeItem("jwt");
+      localStorage.removeItem("authToken");
+      localStorage.setItem("refreshToken", newRefreshToken);
+
+      return accessToken;
+    })().finally(() => {
+      refreshPromise = null;
+    });
+  }
+
+  return refreshPromise;
+};
+
 /*
 |--------------------------------------------------------------------------
 | Response Interceptor
@@ -179,34 +226,7 @@ axiosInstance.interceptors.response.use(
       originalRequest._retry = true;
 
       try {
-        const refreshToken =
-          localStorage.getItem("refreshToken");
-
-        if (!refreshToken) {
-          throw new Error("Refresh token missing");
-        }
-
-        const response = await axios.post(
-          `${API_BASE_URL}/auth/refresh-token`,
-          {
-            refreshToken,
-          }
-        );
-
-        const {
-          accessToken,
-          refreshToken: newRefreshToken,
-        } = response.data.data;
-
-        localStorage.setItem(
-          "token",
-          accessToken
-        );
-
-        localStorage.setItem(
-          "refreshToken",
-          newRefreshToken
-        );
+        const accessToken = await refreshAccessTokenSingleFlight();
 
         if (originalRequest.headers && typeof originalRequest.headers.set === "function") {
           originalRequest.headers.set("Authorization", `Bearer ${accessToken}`);
@@ -216,21 +236,16 @@ axiosInstance.interceptors.response.use(
 
         return axiosInstance(originalRequest);
       } catch (refreshError) {
-        localStorage.removeItem("token");
-        localStorage.removeItem("refreshToken");
-        localStorage.removeItem("user");
-
+        clearStoredAuthCredentials();
         window.dispatchEvent(new Event("auth-cleared"));
 
         const markedError = new Error(refreshError.message);
         Object.assign(markedError, refreshError);
         markedError._sessionExpiredHandled = true;
 
-        showError("Your session has expired. Please log in again to continue.");
-
-        setTimeout(() => {
-          window.location.href = "/login";
-        }, 300);
+        if (!originalRequest?.skipErrorToast) {
+          showError("Your session has expired. Please log in again to continue.");
+        }
 
         return Promise.reject(markedError);
       }

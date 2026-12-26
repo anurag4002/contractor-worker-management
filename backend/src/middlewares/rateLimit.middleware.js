@@ -25,3 +25,16 @@ export const loginLimiter = rateLimit({
   },
   keyGenerator: (req) => ipKeyGenerator(req.ip),
 });
+
+export const passwordResetValidateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    statusCode: 429,
+    message: 'Too many password reset validation attempts. Please try again later.',
+  },
+  keyGenerator: (req) => ipKeyGenerator(req.ip),
+});

@@ -1278,85 +1278,109 @@ class AuthService {
     };
   }
 
+  /**
+   * Parse and verify a password reset token without consuming it.
+   * Returns { user, tokenId } when valid or throws 400 ApiError when invalid/expired.
+   */
+  async _verifyPasswordResetToken(resetToken, { clearIfExpired = false } = {}) {
+    const normalizedResetToken =
+      typeof resetToken === 'string'
+        ? resetToken.trim()
+        : '';
+
+    if (!normalizedResetToken) {
+      throw new ApiError(
+        StatusCodes.BAD_REQUEST,
+        AUTH_MESSAGES.TOKEN.INVALID
+      );
+    }
+
+    const tokenParts =
+      normalizedResetToken.split('.');
+
+    if (
+      tokenParts.length !== 2 ||
+      !tokenParts[0] ||
+      !tokenParts[1]
+    ) {
+      throw new ApiError(
+        StatusCodes.BAD_REQUEST,
+        AUTH_MESSAGES.TOKEN.INVALID
+      );
+    }
+
+    const [tokenId, secret] = tokenParts;
+
+    const user =
+      await authRepository.findUserByPasswordResetTokenId(
+        tokenId
+      );
+
+    if (
+      !user ||
+      !user.passwordResetTokenHash ||
+      !user.passwordResetTokenExpires
+    ) {
+      throw new ApiError(
+        StatusCodes.BAD_REQUEST,
+        AUTH_MESSAGES.TOKEN.INVALID
+      );
+    }
+
+    const expiresAtMs = new Date(
+      user.passwordResetTokenExpires
+    ).getTime();
+
+    if (
+      Number.isNaN(expiresAtMs) ||
+      expiresAtMs <= Date.now()
+    ) {
+      if (clearIfExpired) {
+        await authRepository.clearPasswordResetTokenById(
+          user._id,
+          tokenId
+        );
+      }
+
+      throw new ApiError(
+        StatusCodes.BAD_REQUEST,
+        AUTH_MESSAGES.TOKEN.EXPIRED
+      );
+    }
+
+    const isValidToken =
+      await comparePassword(
+        secret,
+        user.passwordResetTokenHash
+      );
+
+    if (!isValidToken) {
+      throw new ApiError(
+        StatusCodes.BAD_REQUEST,
+        AUTH_MESSAGES.TOKEN.INVALID
+      );
+    }
+
+    return { user, tokenId };
+  }
+
+  /**
+   * Validate Reset Token without consuming it or exposing sensitive user/token fields.
+   */
+  async validateResetToken(resetToken) {
+    await this._verifyPasswordResetToken(resetToken, { clearIfExpired: false });
+
+    return {
+      valid: true,
+    };
+  }
+
 /**
  * Reset Password
  */
 async resetPassword(resetToken, newPassword) {
-  const normalizedResetToken =
-    typeof resetToken === 'string'
-      ? resetToken.trim()
-      : '';
-
-  if (!normalizedResetToken) {
-    throw new ApiError(
-      StatusCodes.BAD_REQUEST,
-      AUTH_MESSAGES.TOKEN.INVALID
-    );
-  }
-
-  const tokenParts =
-    normalizedResetToken.split('.');
-
-  if (
-    tokenParts.length !== 2 ||
-    !tokenParts[0] ||
-    !tokenParts[1]
-  ) {
-    throw new ApiError(
-      StatusCodes.BAD_REQUEST,
-      AUTH_MESSAGES.TOKEN.INVALID
-    );
-  }
-
-  const [tokenId, secret] = tokenParts;
-
-  const user =
-    await authRepository.findUserByPasswordResetTokenId(
-      tokenId
-    );
-
-  if (
-    !user ||
-    !user.passwordResetTokenHash ||
-    !user.passwordResetTokenExpires
-  ) {
-    throw new ApiError(
-      StatusCodes.BAD_REQUEST,
-      AUTH_MESSAGES.TOKEN.INVALID
-    );
-  }
-
-  const expiresAtMs = new Date(
-    user.passwordResetTokenExpires
-  ).getTime();
-
-  if (
-    Number.isNaN(expiresAtMs) ||
-    expiresAtMs <= Date.now()
-  ) {
-    await authRepository.clearPasswordResetTokenById(
-      user._id,
-      tokenId
-    );
-
-    throw new ApiError(
-      StatusCodes.BAD_REQUEST,
-      AUTH_MESSAGES.TOKEN.EXPIRED
-    );
-  }
-
-  const isValidToken =
-    await comparePassword(
-      secret,
-      user.passwordResetTokenHash
-    );
-
-  if (!isValidToken) {
-    throw new ApiError(
-      StatusCodes.BAD_REQUEST,
-      AUTH_MESSAGES.TOKEN.INVALID
-    );
-  }
+  const { user, tokenId } =
+    await this._verifyPasswordResetToken(resetToken, { clearIfExpired: true });
 
   const hashedPassword =
     await hashPassword(newPassword);

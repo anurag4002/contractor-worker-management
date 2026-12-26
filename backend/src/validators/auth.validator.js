@@ -201,6 +201,15 @@ export const forgotPasswordSchema = Joi.object({
 });
 
 /**
+ * Validate Reset Token
+ */
+export const validateResetTokenSchema = Joi.object({
+  token: Joi.string()
+    .trim()
+    .required(),
+});
+
+/**
  * Reset Password Validation
  */
 export const resetPasswordSchema = Joi.object({

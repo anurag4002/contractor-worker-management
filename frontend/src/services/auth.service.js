@@ -102,6 +102,18 @@ const authService = {
     return data;
   },
 
+  validateResetToken: async (token) => {
+    const { data } = await axios.post(
+      "/auth/reset-password/validate",
+      {
+        token,
+      },
+      { skipErrorToast: true }
+    );
+
+    return data;
+  },
+
   resetPassword: async (token, password) => {
     const { data } = await axios.post(
       "/auth/reset-password",
@@ -135,9 +147,10 @@ const authService = {
   |--------------------------------------------------------------------------
   */
 
-  getProfile: async () => {
+  getProfile: async (config = {}) => {
     const { data } = await axios.get(
-      "/auth/profile"
+      "/auth/profile",
+      config
     );
 
     return data;

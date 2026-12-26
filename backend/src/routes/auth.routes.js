@@ -4,7 +4,11 @@ import authController from "../controllers/auth.controller.js";
 
 import validate from "../middlewares/validate.middleware.js";
 import authMiddleware from "../middlewares/auth.middleware.js";
-import { registerLimiter, loginLimiter } from "../middlewares/rateLimit.middleware.js";
+import {
+  registerLimiter,
+  loginLimiter,
+  passwordResetValidateLimiter,
+} from "../middlewares/rateLimit.middleware.js";
 
 import {
   registerSchema,
@@ -14,6 +18,7 @@ import {
   googleLinkSchema,
   refreshTokenSchema,
   forgotPasswordSchema,
+  validateResetTokenSchema,
   resetPasswordSchema,
   changePasswordSchema,
   updateProfileSchema,
@@ -64,6 +69,13 @@ router.post(
   "/forgot-password",
   validate(forgotPasswordSchema),
   authController.forgotPassword
+);
+
+router.post(
+  "/reset-password/validate",
+  passwordResetValidateLimiter,
+  validate(validateResetTokenSchema),
+  authController.validateResetToken
 );
 
 router.post(

@@ -1,6 +1,5 @@
-import React from "react";
-
 import { useNavigate } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
 
 import {
   FiUser,
@@ -20,12 +19,13 @@ import {
 const ProfileDropdown = () => {
 
   const navigate = useNavigate();
+  const { logout } = useAuth();
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
 
-    localStorage.removeItem("token");
+    await logout();
 
-    navigate("/");
+    navigate("/login", { replace: true });
 
   };
 

@@ -9,45 +9,208 @@ import authService from "../services/auth.service";
 
 const AuthContext = createContext(null);
 
+const getStoredAccessToken = () =>
+  localStorage.getItem("token") ||
+  localStorage.getItem("accessToken") ||
+  localStorage.getItem("jwt") ||
+  localStorage.getItem("authToken");
+
+const parseStoredUser = () => {
+  const storedUser = localStorage.getItem("user");
+  if (!storedUser) return null;
+
+  try {
+    const parsed = JSON.parse(storedUser);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+const isJwtExpired = (token) => {
+  if (typeof token !== "string") return false;
+  const parts = token.split(".");
+  if (parts.length !== 3) {
+    return false;
+  }
+
+  try {
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+    const payload = JSON.parse(atob(padded));
+    if (typeof payload?.exp !== "number") return false;
+    return payload.exp * 1000 <= Date.now();
+  } catch {
+    return true;
+  }
+};
+
+const hasUsableStoredUser = (candidate) =>
+  Boolean(candidate && (candidate._id || candidate.id) && candidate.role);
+
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
-    const token =
-      localStorage.getItem("token") ||
-      localStorage.getItem("accessToken") ||
-      localStorage.getItem("jwt") ||
-      localStorage.getItem("authToken");
-    const storedUser = localStorage.getItem("user");
-
-    if (token && storedUser) {
-      try {
-        return JSON.parse(storedUser);
-      } catch {
-        // Ignore malformed stored user payload and fall back to null.
-      }
-    }
-
-    return null;
+    const token = getStoredAccessToken();
+    const parsedUser = parseStoredUser();
+    return token && parsedUser ? parsedUser : null;
   });
 
-  const [loading, setLoading] = useState(true);
+  const [hasValidSession, setHasValidSession] = useState(() => {
+    const token = getStoredAccessToken();
+    const parsedUser = parseStoredUser();
+    return Boolean(token && !isJwtExpired(token) && hasUsableStoredUser(parsedUser));
+  });
+
+  const [loading, setLoading] = useState(() => {
+    const token = getStoredAccessToken();
+    const refreshToken = localStorage.getItem("refreshToken");
+    const parsedUser = parseStoredUser();
+
+    if (!token && !refreshToken) {
+      return false;
+    }
+
+    // Only skip blocking startup validation when we already have a non-expired
+    // access token and a complete stored user object.
+    if (token && !isJwtExpired(token) && hasUsableStoredUser(parsedUser)) {
+      return false;
+    }
+
+    return true;
+  });
   const [pendingGoogleRegistration, setPendingGoogleRegistration] = useState(null);
+
+  const clearAuthStorage = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("accessToken");
+    localStorage.removeItem("jwt");
+    localStorage.removeItem("authToken");
+    localStorage.removeItem("refreshToken");
+    localStorage.removeItem("user");
+    sessionStorage.clear();
+  };
+
+  const clearLocalSession = () => {
+    clearAuthStorage();
+    setPendingGoogleRegistration(null);
+    setUser(null);
+    setHasValidSession(false);
+  };
 
   useEffect(() => {
     const handleAuthCleared = () => {
       setUser(null);
+      setHasValidSession(false);
+    };
+
+    const syncFromStorage = () => {
+      const token = getStoredAccessToken();
+      const refreshToken = localStorage.getItem("refreshToken");
+      const parsedUser = parseStoredUser();
+
+      if (!token && !refreshToken) {
+        setUser(null);
+        setHasValidSession(false);
+        return;
+      }
+
+      if (token && !isJwtExpired(token) && hasUsableStoredUser(parsedUser)) {
+        setUser(parsedUser);
+        setHasValidSession(true);
+      }
+    };
+
+    const handlePageShow = (event) => {
+      if (event.persisted) {
+        syncFromStorage();
+      }
     };
 
     window.addEventListener("auth-cleared", handleAuthCleared);
+    window.addEventListener("storage", syncFromStorage);
+    window.addEventListener("pageshow", handlePageShow);
 
     return () => {
       window.removeEventListener("auth-cleared", handleAuthCleared);
+      window.removeEventListener("storage", syncFromStorage);
+      window.removeEventListener("pageshow", handlePageShow);
     };
   }, []);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLoading(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let cancelled = false;
+
+    const initializeAuth = async () => {
+      const token = getStoredAccessToken();
+      const refreshToken = localStorage.getItem("refreshToken");
+      const parsedUser = parseStoredUser();
+
+      if (!token && !refreshToken) {
+        if (!cancelled) {
+          setUser(null);
+          setHasValidSession(false);
+          setLoading(false);
+        }
+        return;
+      }
+
+      if (token && !isJwtExpired(token) && hasUsableStoredUser(parsedUser)) {
+        if (!cancelled) {
+          setUser(parsedUser);
+          setHasValidSession(true);
+          setLoading(false);
+        }
+        return;
+      }
+
+      try {
+        const response = await authService.getProfile({ skipErrorToast: true });
+        const profileUser =
+          response?.data?.data || response?.data || null;
+
+        if (
+          !cancelled &&
+          profileUser &&
+          typeof profileUser === "object" &&
+          !Array.isArray(profileUser)
+        ) {
+          localStorage.setItem("user", JSON.stringify(profileUser));
+          setUser(profileUser);
+          setHasValidSession(true);
+        } else if (!cancelled) {
+          clearAuthStorage();
+          setUser(null);
+          setHasValidSession(false);
+        }
+      } catch (error) {
+        if (cancelled) return;
+        const status = error?.response?.status;
+        if (status === 401 || status === 403 || error?._sessionExpiredHandled) {
+          clearAuthStorage();
+          setUser(null);
+          setHasValidSession(false);
+        } else if (token && !isJwtExpired(token) && parsedUser) {
+          setUser(parsedUser);
+          setHasValidSession(true);
+        } else {
+          clearAuthStorage();
+          setUser(null);
+          setHasValidSession(false);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    initializeAuth();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const checkAdmin = async () => {
@@ -87,16 +250,6 @@ export const AuthProvider = ({ children }) => {
     return true;
   };
 
-  const clearAuthStorage = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("jwt");
-    localStorage.removeItem("authToken");
-    localStorage.removeItem("refreshToken");
-    localStorage.removeItem("user");
-    sessionStorage.clear();
-  };
-
   const persistAuthSession = (response) => {
     const authPayload = response?.data?.data || response?.data || response || {};
     const { user, accessToken, refreshToken } = authPayload;
@@ -104,6 +257,8 @@ export const AuthProvider = ({ children }) => {
     if (accessToken) {
       localStorage.setItem("token", accessToken);
       localStorage.setItem("accessToken", accessToken);
+      localStorage.removeItem("jwt");
+      localStorage.removeItem("authToken");
     }
 
     if (refreshToken) {
@@ -113,6 +268,7 @@ export const AuthProvider = ({ children }) => {
     if (user) {
       localStorage.setItem("user", JSON.stringify(user));
       setUser(user);
+      setHasValidSession(Boolean(accessToken || getStoredAccessToken()));
     }
 
     return authPayload;
@@ -202,9 +358,7 @@ export const AuthProvider = ({ children }) => {
     } catch (error) {
       console.error(error);
     }
-    clearAuthStorage();
-    clearGoogleRegistration();
-    setUser(null);
+    clearLocalSession();
   };
 
   const forgotPassword = async (email) => {
@@ -291,13 +445,14 @@ export const AuthProvider = ({ children }) => {
         googleRegister,
         linkGoogleAccount,
         logout,
+        clearLocalSession,
         checkAdmin,
         forgotPassword,
         resetPassword,
         changePassword,
         getProfile,
         updateProfile,
-        isAuthenticated: !!user || !!localStorage.getItem("token") || !!localStorage.getItem("accessToken"),
+        isAuthenticated: Boolean(hasValidSession && user),
       }}
     >
       {children}

@@ -1274,4 +1274,107 @@ describe('Brevo transactional email integration & password reset template', () =
     expect(logged).not.toContain(tokenA);
     expect(logged).not.toContain(tokenB);
   });
+
+  it('validates active reset tokens without consuming them, rejects invalid/expired/consumed tokens, and enforces rate limiting', async () => {
+    const store = createStatefulUserStore([
+      {
+        _id: '507f1f77bcf86cd799439011',
+        fullName: 'Contractor Admin',
+        email: 'contractor@example.com',
+        password: '$2b$10$old-password-hash',
+        refreshTokenHash: '$2b$10$active-refresh-hash',
+        passwordResetTokenId: null,
+        passwordResetTokenHash: null,
+        passwordResetTokenExpires: null,
+        isDeleted: false,
+      },
+    ]);
+
+    jest
+      .spyOn(authRepository, 'findUserByEmail')
+      .mockImplementation((email) => Promise.resolve(store.findByEmail(email)));
+    jest
+      .spyOn(authRepository, 'findUserByPasswordResetTokenId')
+      .mockImplementation((tokenId) =>
+        Promise.resolve(store.findByTokenId(tokenId))
+      );
+    jest
+      .spyOn(authRepository, 'savePasswordResetToken')
+      .mockImplementation((...args) =>
+        Promise.resolve(store.saveResetToken(...args))
+      );
+    jest
+      .spyOn(authRepository, 'consumePasswordResetTokenAndUpdatePassword')
+      .mockImplementation((...args) =>
+        Promise.resolve(store.consumeResetTokenAndUpdatePassword(...args))
+      );
+
+    const fetchSpy = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 201,
+      json: async () => ({ messageId: '<msg-validate@brevo>' }),
+    });
+    global.fetch = fetchSpy;
+
+    await request(app)
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: 'contractor@example.com' });
+
+    const { token } = extractTokenFromFetchCall(fetchSpy, 0);
+
+    // Valid token returns { valid: true } without consuming the token or exposing sensitive data
+    const validateRes = await request(app)
+      .post('/api/v1/auth/reset-password/validate')
+      .set('X-Forwarded-For', '198.51.105.1')
+      .send({ token });
+
+    expect(validateRes.status).toBe(200);
+    expect(validateRes.body).toEqual({
+      success: true,
+      statusCode: 200,
+      message: 'Reset token is valid.',
+      data: { valid: true },
+    });
+    expect(store.users[0].passwordResetTokenId).toBe(token.split('.')[0]);
+
+    // Token remains usable for actual reset after validation
+    const resetRes = await request(app)
+      .post('/api/v1/auth/reset-password')
+      .send({ token, password: 'NewPassword@123' });
+    expect(resetRes.status).toBe(200);
+
+    // Consumed token fails validation
+    const consumedValidateRes = await request(app)
+      .post('/api/v1/auth/reset-password/validate')
+      .set('X-Forwarded-For', '198.51.105.1')
+      .send({ token });
+    expect(consumedValidateRes.status).toBe(400);
+
+    // Expired token fails validation
+    await request(app)
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: 'contractor@example.com' });
+    const { token: expiredToken } = extractTokenFromFetchCall(fetchSpy, 1);
+    store.users[0].passwordResetTokenExpires = new Date(Date.now() - 60_000);
+
+    const expiredValidateRes = await request(app)
+      .post('/api/v1/auth/reset-password/validate')
+      .set('X-Forwarded-For', '198.51.105.1')
+      .send({ token: expiredToken });
+    expect(expiredValidateRes.status).toBe(400);
+    expect(expiredValidateRes.body.message).toBe('Token has expired.');
+
+    // Rate limiter triggers 429 after 20 validation attempts from same IP
+    for (let i = 0; i < 20; i += 1) {
+      await request(app)
+        .post('/api/v1/auth/reset-password/validate')
+        .set('X-Forwarded-For', '198.51.105.99')
+        .send({ token: 'bad.token' });
+    }
+    const rateLimitedRes = await request(app)
+      .post('/api/v1/auth/reset-password/validate')
+      .set('X-Forwarded-For', '198.51.105.99')
+      .send({ token: 'bad.token' });
+    expect(rateLimitedRes.status).toBe(429);
+  });
 });

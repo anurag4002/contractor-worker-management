@@ -144,6 +144,20 @@ const forgotPassword = asyncHandler(async (req, res) => {
     );
 });
 /**
+ * Validate Reset Password Token (non-consuming)
+ */
+const validateResetToken = asyncHandler(async (req, res) => {
+    const { token } = req.body;
+
+    const result = await authService.validateResetToken(token);
+
+    return ApiResponse.success(
+        res,
+        result,
+        'Reset token is valid.'
+    );
+});
+/**
  * Reset Password
  */
 const resetPassword = asyncHandler(async (req, res) => {
@@ -231,6 +245,7 @@ export default {
     refreshToken,
     logout,
     forgotPassword,
+    validateResetToken,
     resetPassword,
     changePassword,
     getProfile,
