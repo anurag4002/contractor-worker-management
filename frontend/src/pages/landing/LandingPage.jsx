@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
 import { ScrollReveal } from "./ScrollReveal";
 import { AnimatedStat } from "../../components/countup/AnimatedStat";
@@ -823,6 +823,7 @@ const LandingPage = () => {
                   <li><a href="#modules" onClick={(e) => { e.preventDefault(); scrollToSection("modules"); }}>Modules</a></li>
                   <li><a href="#workflow" onClick={(e) => { e.preventDefault(); scrollToSection("workflow"); }}>Workflow</a></li>
                   <li><a href="#why-choose-us" onClick={(e) => { e.preventDefault(); scrollToSection("why-choose-us"); }}>Why Choose Us</a></li>
+                  <li><Link to="/privacy-policy">Privacy Policy</Link></li>
                 </ul>
               </FooterCol>
 
@@ -861,7 +862,12 @@ const LandingPage = () => {
 
             <FooterBottom>
               <div>© {new Date().getFullYear()} Contractor Worker Management System. All rights reserved.</div>
-              <div>Built for High Performance Site Operations</div>
+              <div style={{ display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap" }}>
+                <Link to="/privacy-policy" style={{ color: "inherit", textDecoration: "none" }}>
+                  Privacy Policy
+                </Link>
+                <span>Built for High Performance Site Operations</span>
+              </div>
             </FooterBottom>
           </Container>
         </Footer>

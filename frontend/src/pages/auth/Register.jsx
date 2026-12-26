@@ -49,6 +49,7 @@ import {
   LoginLinkRow,
   LoginAnchor,
   CardFooter,
+  FooterLegalLink,
   PlanBadge,
   PlanName,
   PlanPrice,
@@ -635,6 +636,8 @@ const Register = () => {
 
             <CardFooter>
               <span>© {currentYear} Contractor Worker Management</span>
+              <span aria-hidden="true">·</span>
+              <FooterLegalLink to="/privacy-policy">Privacy Policy</FooterLegalLink>
             </CardFooter>
           </RegisterCard>
         </RightSection>
