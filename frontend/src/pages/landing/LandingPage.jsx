@@ -1,5 +1,4 @@
 import { Link, useNavigate } from "react-router-dom";
-import { motion, useReducedMotion } from "framer-motion";
 import { ScrollReveal } from "./ScrollReveal";
 import { AnimatedStat } from "../../components/countup/AnimatedStat";
 import { AnimatedNumber } from "../../components/countup/AnimatedNumber";
@@ -24,9 +23,7 @@ import {
 } from "react-icons/fi";
 
 import { useTheme } from "../../context/ThemeContext";
-import {
-  ThemeToggle,
-} from "../../layouts/header/Header.style";
+import { ThemeToggle } from "../../layouts/header/Header.style";
 
 import {
   PageWrapper,
@@ -41,6 +38,7 @@ import {
   PrimaryButton,
   SecondaryButton,
   HeroSection,
+  HeroBackground,
   Badge,
   HeroTitle,
   HeroDescription,
@@ -86,32 +84,32 @@ import {
 
 const features = [
   {
-    icon: <FiUsers />,
+    icon: <FiUsers aria-hidden="true" />,
     title: "Worker Management",
     desc: "Maintain complete worker profiles including Aadhaar, PAN, ESIC, trade skill categories, and salary structures.",
   },
   {
-    icon: <FiCalendar />,
+    icon: <FiCalendar aria-hidden="true" />,
     title: "Attendance Management",
     desc: "Log and monitor daily site attendance with Present, Absent, Leave, Half Day, and Holiday classifications.",
   },
   {
-    icon: <FiMapPin />,
+    icon: <FiMapPin aria-hidden="true" />,
     title: "Site Management",
     desc: "Track multiple project sites, assign site supervisors, manage capacity limits, and monitor worker allocation.",
   },
   {
-    icon: <FiDollarSign />,
+    icon: <FiDollarSign aria-hidden="true" />,
     title: "Wage & Payroll",
     desc: "Automate daily wage and monthly salary calculations, overtime allowances, deductions, and payment statuses.",
   },
   {
-    icon: <FiFileText />,
+    icon: <FiFileText aria-hidden="true" />,
     title: "Reports & Analytics",
     desc: "Generate and export comprehensive site reports, worker attendance logs, and payroll summaries in PDF and Excel format.",
   },
   {
-    icon: <FiShield />,
+    icon: <FiShield aria-hidden="true" />,
     title: "Role Based Access Control",
     desc: "Enterprise-grade JWT authentication protecting sensitive financial calculations and admin management features.",
   },
@@ -119,37 +117,37 @@ const features = [
 
 const modules = [
   {
-    icon: <FiUsers />,
+    icon: <FiUsers aria-hidden="true" />,
     title: "Worker Profile",
     tag: "Core Module",
     desc: "Comprehensive database storing identity docs, emergency contacts, bank details, and trade skills.",
   },
   {
-    icon: <FiMapPin />,
+    icon: <FiMapPin aria-hidden="true" />,
     title: "Site Management",
     tag: "Operations",
     desc: "Real-time tracking of active sites, client info, capacity utilization, and supervisor assignments.",
   },
   {
-    icon: <FiCalendar />,
+    icon: <FiCalendar aria-hidden="true" />,
     title: "Attendance Management",
     tag: "Daily Logs",
     desc: "Streamlined site attendance capture supporting daily wage calculations and holiday tagging.",
   },
   {
-    icon: <FiDollarSign />,
+    icon: <FiDollarSign aria-hidden="true" />,
     title: "Wage Management",
     tag: "Payroll",
     desc: "Automated salary processing for daily & monthly workers with full financial transparency.",
   },
   {
-    icon: <FiActivity />,
+    icon: <FiActivity aria-hidden="true" />,
     title: "Dashboard",
     tag: "Overview",
     desc: "Centralized analytics hub featuring active site counts, worker totals, and attendance trends.",
   },
   {
-    icon: <FiFileText />,
+    icon: <FiFileText aria-hidden="true" />,
     title: "Reports",
     tag: "Exports",
     desc: "One-click export of structured attendance logs, site summaries, and payroll ledgers.",
@@ -179,186 +177,9 @@ const workflowSteps = [
   },
 ];
 
-const heroContainer = {
-  hidden: {},
-  visible: {
-    transition: { staggerChildren: 0.12, delayChildren: 0.1 },
-  },
-};
-
-const badgeVariants = {
-  hidden: { opacity: 0, y: -12, scale: 0.96 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    scale: 1,
-    transition: { duration: 0.45, ease: "easeOut" },
-  },
-};
-
-const HERO_WORDS_LINE_1 = ["Manage", "Workers,", "Attendance,", "Sites", "&"];
-const HERO_WORDS_LINE_2 = ["Payroll", "from", "One", "Dashboard"];
-
-const AnimatedHeroHeading = () => {
-  const reducedMotion = useReducedMotion();
-
-  if (reducedMotion) {
-    return (
-      <HeroTitle>
-        Manage Workers, Attendance, Sites & Payroll from One Dashboard
-      </HeroTitle>
-    );
-  }
-
-  const wordVariants = {
-    hidden: {
-      opacity: 0,
-      y: 12,
-      transition: { duration: 0.25, ease: "easeIn" },
-    },
-    visible: {
-      opacity: 1,
-      y: 0,
-      transition: { duration: 0.38, ease: "easeOut" },
-    },
-  };
-
-  const line1Variants = {
-    hidden: {},
-    visible: {
-      transition: {
-        staggerChildren: 0.12,
-        delayChildren: 0.1,
-      },
-    },
-  };
-
-  const line2Variants = {
-    hidden: {},
-    visible: {
-      transition: {
-        staggerChildren: 0.12,
-        delayChildren: 0.75,
-      },
-    },
-  };
-
-  return (
-    <HeroTitle>
-      <motion.span
-        variants={line1Variants}
-        initial="hidden"
-        animate="visible"
-        style={{ display: "block" }}
-      >
-        {HERO_WORDS_LINE_1.map((word, i) => (
-          <motion.span key={i} variants={wordVariants} style={{ display: "inline" }}>
-            {word}{" "}
-          </motion.span>
-        ))}
-      </motion.span>
-      <motion.span
-        variants={line2Variants}
-        initial="hidden"
-        animate="visible"
-        style={{ display: "block" }}
-      >
-        {HERO_WORDS_LINE_2.map((word, i) => (
-          <motion.span key={i} variants={wordVariants} style={{ display: "inline" }}>
-            {word}{" "}
-          </motion.span>
-        ))}
-      </motion.span>
-    </HeroTitle>
-  );
-};
-
-const descriptionVariants = {
-  hidden: { opacity: 0, y: 20 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.5, ease: "easeOut" },
-  },
-};
-
-const buttonContainerVariants = {
-  hidden: {},
-  visible: {
-    transition: { staggerChildren: 0.08, delayChildren: 0.05 },
-  },
-};
-
-const buttonVariants = {
-  hidden: { opacity: 0, y: 18, scale: 0.97 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    scale: 1,
-    transition: { duration: 0.45, ease: "easeOut" },
-  },
-};
-
-const dashboardVariants = {
-  hidden: { opacity: 0, y: 35, scale: 0.97 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    scale: 1,
-    transition: { duration: 0.7, ease: "easeOut" },
-  },
-};
-
-const dashboardHeaderVariants = {
-  hidden: { opacity: 0, y: 8 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.35, ease: "easeOut" },
-  },
-};
-
-const metricCardVariants = {
-  hidden: { opacity: 0, y: 20, scale: 0.98 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    scale: 1,
-    transition: { duration: 0.5, ease: "easeOut" },
-  },
-};
-
-const tableVariants = {
-  hidden: { opacity: 0, y: 20 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.5, ease: "easeOut" },
-  },
-};
-
-const tableRowVariants = {
-  hidden: { opacity: 0, x: -10 },
-  visible: {
-    opacity: 1,
-    x: 0,
-    transition: { duration: 0.4, ease: "easeOut" },
-  },
-};
-
-const statusBadgeVariants = {
-  hidden: { opacity: 0, scale: 0.85 },
-  visible: {
-    opacity: 1,
-    scale: 1,
-    transition: { duration: 0.3, ease: "easeOut" },
-  },
-};
-
 const LandingPage = () => {
   const navigate = useNavigate();
   const { theme, toggleTheme } = useTheme();
-  const shouldReduceMotion = useReducedMotion();
 
   const handleLoginClick = () => {
     navigate("/login");
@@ -377,22 +198,19 @@ const LandingPage = () => {
 
   return (
     <PageWrapper>
-      {/* TOP ANNOUNCEMENT BAR */}
-     
-
       {/* STICKY NAVBAR */}
       <StickyHeader>
         <Container>
           <NavInner>
             <LogoGroup onClick={() => navigate("/")}>
-              <LogoIcon>C</LogoIcon>
+              <LogoIcon aria-hidden="true">C</LogoIcon>
               <LogoText>
                 <span>Contractor</span>
                 <small>Worker Management</small>
               </LogoText>
             </LogoGroup>
 
-            <NavMenu>
+            <NavMenu aria-label="Primary navigation">
               <a href="#features" onClick={(e) => { e.preventDefault(); scrollToSection("features"); }}>Features</a>
               <a href="#modules" onClick={(e) => { e.preventDefault(); scrollToSection("modules"); }}>Modules</a>
               <a href="#workflow" onClick={(e) => { e.preventDefault(); scrollToSection("workflow"); }}>Workflow</a>
@@ -401,13 +219,18 @@ const LandingPage = () => {
             </NavMenu>
 
             <NavActions>
-              <ThemeToggle onClick={toggleTheme} aria-label="Toggle theme" title={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}>
-                {theme === "light" ? <FiMoon size={18} /> : <FiSun size={18} />}
+              <ThemeToggle
+                type="button"
+                onClick={toggleTheme}
+                aria-label="Toggle theme"
+                title={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
+              >
+                {theme === "light" ? <FiMoon size={18} aria-hidden="true" /> : <FiSun size={18} aria-hidden="true" />}
               </ThemeToggle>
-              <PrimaryButton onClick={handleLoginClick}>
-                Login <FiArrowRight size={16} />
+              <PrimaryButton type="button" onClick={handleLoginClick}>
+                Login <FiArrowRight size={16} aria-hidden="true" />
               </PrimaryButton>
-              <SecondaryButton onClick={handleRegisterClick}>
+              <SecondaryButton type="button" onClick={handleRegisterClick}>
                 Register
               </SecondaryButton>
             </NavActions>
@@ -415,383 +238,316 @@ const LandingPage = () => {
         </Container>
       </StickyHeader>
 
-      {/* HERO SECTION */}
-      <HeroSection>
-        <Container>
-          <motion.div
-            variants={heroContainer}
-            initial="hidden"
-            animate="visible"
-          >
-            <motion.div variants={badgeVariants}>
-              <Badge>
-                <FiShield size={14} /> Professional Contractor Management Platform
-              </Badge>
-            </motion.div>
+      <main>
+        {/* HERO SECTION */}
+        <HeroSection>
+          <HeroBackground aria-hidden="true">
+            <picture>
+              <source
+                media="(max-width: 768px)"
+                srcSet="/images/landing-construction-team-mobile.webp"
+              />
+              <img
+                src="/images/landing-construction-team.webp"
+                alt=""
+                fetchPriority="high"
+                decoding="sync"
+                width="1280"
+                height="720"
+              />
+            </picture>
+          </HeroBackground>
+
+          <Container>
+            <Badge>
+              <FiShield size={14} aria-hidden="true" /> Professional Contractor Management Platform
+            </Badge>
 
             <HeroTitle>
-              <AnimatedHeroHeading />
+              Manage Workers, Attendance, Sites &amp; Payroll from One Dashboard
             </HeroTitle>
 
-            <motion.div variants={descriptionVariants}>
-              <HeroDescription>
-                A high-performance SaaS platform designed for contractors and site supervisors to streamline workforce registration, daily site attendance, and automated payroll operations.
-              </HeroDescription>
-            </motion.div>
+            <HeroDescription>
+              A high-performance SaaS platform designed for contractors and site supervisors to streamline workforce registration, daily site attendance, and automated payroll operations.
+            </HeroDescription>
 
-            <motion.div variants={buttonContainerVariants}>
-              <HeroButtonGroup>
-                <motion.div variants={buttonVariants} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}>
-                  <PrimaryButton onClick={handleLoginClick} style={{ padding: "12px 24px", fontSize: "0.95rem" }}>
-                    Login to Dashboard <FiArrowRight size={18} />
-                  </PrimaryButton>
-                </motion.div>
-                <motion.div variants={buttonVariants} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}>
-                  <SecondaryButton onClick={handleRegisterClick} style={{ padding: "12px 24px", fontSize: "0.95rem" }}>
-                    Create account
-                  </SecondaryButton>
-                </motion.div>
-                <motion.div variants={buttonVariants} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}>
-                  <SecondaryButton onClick={() => scrollToSection("features")} style={{ padding: "12px 24px", fontSize: "0.95rem" }}>
-                    Explore Features
-                  </SecondaryButton>
-                </motion.div>
-              </HeroButtonGroup>
-            </motion.div>
-          </motion.div>
+            <HeroButtonGroup>
+              <PrimaryButton type="button" onClick={handleLoginClick} style={{ padding: "12px 24px", fontSize: "0.95rem" }}>
+                Login to Dashboard <FiArrowRight size={18} aria-hidden="true" />
+              </PrimaryButton>
+              <SecondaryButton type="button" onClick={handleRegisterClick} style={{ padding: "12px 24px", fontSize: "0.95rem" }}>
+                Create account
+              </SecondaryButton>
+              <SecondaryButton type="button" onClick={() => scrollToSection("features")} style={{ padding: "12px 24px", fontSize: "0.95rem" }}>
+                Explore Features
+              </SecondaryButton>
+            </HeroButtonGroup>
 
-          <motion.div
-            variants={dashboardVariants}
-            initial="hidden"
-            animate="visible"
-            transition={{ delay: 0.7 }}
-            whileHover={shouldReduceMotion ? undefined : { y: -4 }}
-          >
             <DashboardMockWrapper>
               <MockHeader>
-                <motion.div variants={dashboardHeaderVariants} initial="hidden" animate="visible">
-                  <MockDots>
-                    <span />
-                    <span />
-                    <span />
-                  </MockDots>
-                </motion.div>
-                <motion.div variants={dashboardHeaderVariants} initial="hidden" animate="visible" transition={{ delay: 0.05 }}>
-                  <MockTitle>CMS Admin Dashboard — System Overview</MockTitle>
-                </motion.div>
-                <div style={{ width: 40 }} />
+                <MockDots aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </MockDots>
+                <MockTitle>CMS Admin Dashboard — System Overview</MockTitle>
+                <div style={{ width: 40 }} aria-hidden="true" />
               </MockHeader>
 
               <MockBody>
                 <MockGrid>
-                  <motion.div variants={metricCardVariants} initial="hidden" animate="visible" transition={{ delay: 0.1 }}>
-                    <MockCard>
-                      <div className="meta">
-                        <span>Total Workers</span>
-                        <h4><AnimatedNumber value={148} /></h4>
-                      </div>
-                      <div className="icon-box" style={{ background: "#eff6ff", color: "#2563eb" }}>
-                        <FiUsers />
-                      </div>
-                    </MockCard>
-                  </motion.div>
-                  <motion.div variants={metricCardVariants} initial="hidden" animate="visible" transition={{ delay: 0.18 }}>
-                    <MockCard>
-                      <div className="meta">
-                        <span>Present Today</span>
-                        <h4><AnimatedNumber value={126} /></h4>
-                      </div>
-                      <div className="icon-box" style={{ background: "#dcfce7", color: "#16a34a" }}>
-                        <FiCheckCircle />
-                      </div>
-                    </MockCard>
-                  </motion.div>
-                  <motion.div variants={metricCardVariants} initial="hidden" animate="visible" transition={{ delay: 0.26 }}>
-                    <MockCard>
-                      <div className="meta">
-                        <span>Active Sites</span>
-                        <h4><AnimatedNumber value={12} /></h4>
-                      </div>
-                      <div className="icon-box" style={{ background: "#fef3c7", color: "#d97706" }}>
-                        <FiMapPin />
-                      </div>
-                    </MockCard>
-                  </motion.div>
-                  <motion.div variants={metricCardVariants} initial="hidden" animate="visible" transition={{ delay: 0.34 }}>
-                    <MockCard>
-                      <div className="meta">
-                         <span>Pending Payroll</span>
-                        <h4><AnimatedNumber value={184500} format="currency" /></h4>
-                      </div>
-                      <div className="icon-box" style={{ background: "#f3e8ff", color: "#7c3aed" }}>
-                        <FiDollarSign />
-                      </div>
-                    </MockCard>
-                  </motion.div>
+                  <MockCard>
+                    <div className="meta">
+                      <span>Total Workers</span>
+                      <p className="mock-value"><AnimatedNumber value={148} /></p>
+                    </div>
+                    <div className="icon-box" style={{ background: "#eff6ff", color: "#2563eb" }} aria-hidden="true">
+                      <FiUsers />
+                    </div>
+                  </MockCard>
+                  <MockCard>
+                    <div className="meta">
+                      <span>Present Today</span>
+                      <p className="mock-value"><AnimatedNumber value={126} /></p>
+                    </div>
+                    <div className="icon-box" style={{ background: "#dcfce7", color: "#16a34a" }} aria-hidden="true">
+                      <FiCheckCircle />
+                    </div>
+                  </MockCard>
+                  <MockCard>
+                    <div className="meta">
+                      <span>Active Sites</span>
+                      <p className="mock-value"><AnimatedNumber value={12} /></p>
+                    </div>
+                    <div className="icon-box" style={{ background: "#fef3c7", color: "#d97706" }} aria-hidden="true">
+                      <FiMapPin />
+                    </div>
+                  </MockCard>
+                  <MockCard>
+                    <div className="meta">
+                      <span>Pending Payroll</span>
+                      <p className="mock-value"><AnimatedNumber value={184500} format="currency" /></p>
+                    </div>
+                    <div className="icon-box" style={{ background: "#f3e8ff", color: "#7c3aed" }} aria-hidden="true">
+                      <FiDollarSign />
+                    </div>
+                  </MockCard>
                 </MockGrid>
 
-                <motion.div variants={tableVariants} initial="hidden" animate="visible" transition={{ delay: 0.55 }}>
-                  <MockTableCard>
-                    <h5>Recent Site Activity & Attendance</h5>
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Site Name</th>
-                          <th>Supervisor</th>
-                          <th>Assigned Workers</th>
-                          <th>Present Today</th>
-                          <th>Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <motion.tr variants={tableRowVariants} initial="hidden" animate="visible" transition={{ delay: 0.65 }}>
-                          <td><strong>Metro Station Line 3</strong></td>
-                          <td>Rajesh Kumar</td>
-                          <td>45 Workers</td>
-                          <td>42 Present</td>
-                          <td><motion.span variants={statusBadgeVariants} initial="hidden" animate="visible" transition={{ delay: 0.75 }}><MockBadge type="active">Active</MockBadge></motion.span></td>
-                        </motion.tr>
-                        <motion.tr variants={tableRowVariants} initial="hidden" animate="visible" transition={{ delay: 0.75 }}>
-                          <td><strong>Commercial Tower B</strong></td>
-                          <td>Amit Sharma</td>
-                          <td>32 Workers</td>
-                          <td>29 Present</td>
-                          <td><motion.span variants={statusBadgeVariants} initial="hidden" animate="visible" transition={{ delay: 0.85 }}><MockBadge type="active">Active</MockBadge></motion.span></td>
-                        </motion.tr>
-                        <motion.tr variants={tableRowVariants} initial="hidden" animate="visible" transition={{ delay: 0.85 }}>
-                          <td><strong>Residential Complex Alpha</strong></td>
-                          <td>Suresh Verma</td>
-                          <td>28 Workers</td>
-                          <td>25 Present</td>
-                          <td><motion.span variants={statusBadgeVariants} initial="hidden" animate="visible" transition={{ delay: 0.95 }}><MockBadge type="present">In Progress</MockBadge></motion.span></td>
-                        </motion.tr>
-                      </tbody>
-                    </table>
-                  </MockTableCard>
-                </motion.div>
+                <MockTableCard>
+                  <p className="mock-table-title">Recent Site Activity &amp; Attendance</p>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Site Name</th>
+                        <th>Supervisor</th>
+                        <th>Assigned Workers</th>
+                        <th>Present Today</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td><strong>Metro Station Line 3</strong></td>
+                        <td>Rajesh Kumar</td>
+                        <td>45 Workers</td>
+                        <td>42 Present</td>
+                        <td><MockBadge type="active">Active</MockBadge></td>
+                      </tr>
+                      <tr>
+                        <td><strong>Commercial Tower B</strong></td>
+                        <td>Amit Sharma</td>
+                        <td>32 Workers</td>
+                        <td>29 Present</td>
+                        <td><MockBadge type="active">Active</MockBadge></td>
+                      </tr>
+                      <tr>
+                        <td><strong>Residential Complex Alpha</strong></td>
+                        <td>Suresh Verma</td>
+                        <td>28 Workers</td>
+                        <td>25 Present</td>
+                        <td><MockBadge type="present">In Progress</MockBadge></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </MockTableCard>
               </MockBody>
             </DashboardMockWrapper>
-          </motion.div>
-        </Container>
-      </HeroSection>
-
-      {/* TRUST / STATS SECTION */}
-      <ScrollReveal delay={0}>
-        <TrustSection>
-          <Container>
-            <TrustGrid>
-              <TrustCard>
-                <h3><AnimatedStat value={5000} suffix="+" /></h3>
-                <p>Workers Managed</p>
-              </TrustCard>
-              <TrustCard>
-                <h3><AnimatedStat value={99.9} decimals={1} suffix="%" /></h3>
-                <p>Attendance Accuracy</p>
-              </TrustCard>
-              <TrustCard>
-                <h3><AnimatedStat value={120} suffix="+" /></h3>
-                <p>Active Project Sites</p>
-              </TrustCard>
-              <TrustCard>
-                <h3><AnimatedStat value={25000000} formatter={(val) => `₹${(val / 10000000).toFixed(1)}Cr+`} /></h3>
-                <p>Payroll Processed</p>
-              </TrustCard>
-            </TrustGrid>
           </Container>
-        </TrustSection>
-      </ScrollReveal>
+        </HeroSection>
 
-      {/* FEATURES SECTION */}
-      <ScrollReveal delay={0.1}>
-        <FeaturesSection id="features">
-          <Container>
-            <SectionHeader>
-              <h2>Comprehensive SaaS Features</h2>
-              <p>Everything you need to eliminate paperwork, avoid wage disputes, and run site operations smoothly.</p>
-            </SectionHeader>
+        {/* TRUST / STATS SECTION */}
+        <ScrollReveal delay={0}>
+          <TrustSection aria-label="Platform highlights">
+            <Container>
+              <TrustGrid>
+                <TrustCard>
+                  <p className="trust-value"><AnimatedStat value={5000} suffix="+" /></p>
+                  <p>Workers Managed</p>
+                </TrustCard>
+                <TrustCard>
+                  <p className="trust-value"><AnimatedStat value={99.9} decimals={1} suffix="%" /></p>
+                  <p>Attendance Accuracy</p>
+                </TrustCard>
+                <TrustCard>
+                  <p className="trust-value"><AnimatedStat value={120} suffix="+" /></p>
+                  <p>Active Project Sites</p>
+                </TrustCard>
+                <TrustCard>
+                  <p className="trust-value"><AnimatedStat value={25000000} formatter={(val) => `₹${(val / 10000000).toFixed(1)}Cr+`} /></p>
+                  <p>Payroll Processed</p>
+                </TrustCard>
+              </TrustGrid>
+            </Container>
+          </TrustSection>
+        </ScrollReveal>
 
-            <FeaturesGrid>
-              {features.map((item, idx) => (
-                <motion.div
-                  key={idx}
-                  initial={{ opacity: 0, y: 30, scale: 0.97 }}
-                  whileInView={{ opacity: 1, y: 0, scale: 1 }}
-                  viewport={{ once: true, amount: 0.2 }}
-                  transition={{ duration: 0.55, ease: "easeOut", delay: idx * 0.08 }}
-                  whileHover={shouldReduceMotion ? undefined : { y: -4, scale: 1.01 }}
-                >
-                  <FeatureCard>
-                    <FeatureIconBox>{item.icon}</FeatureIconBox>
+        {/* FEATURES SECTION */}
+        <ScrollReveal delay={0.05}>
+          <FeaturesSection id="features">
+            <Container>
+              <SectionHeader>
+                <h2>Comprehensive SaaS Features</h2>
+                <p>Everything you need to eliminate paperwork, avoid wage disputes, and run site operations smoothly.</p>
+              </SectionHeader>
+
+              <FeaturesGrid>
+                {features.map((item, idx) => (
+                  <FeatureCard key={idx}>
+                    <FeatureIconBox aria-hidden="true">{item.icon}</FeatureIconBox>
                     <FeatureCardTitle>{item.title}</FeatureCardTitle>
                     <FeatureCardDesc>{item.desc}</FeatureCardDesc>
                   </FeatureCard>
-                </motion.div>
-              ))}
-            </FeaturesGrid>
-          </Container>
-        </FeaturesSection>
-      </ScrollReveal>
+                ))}
+              </FeaturesGrid>
+            </Container>
+          </FeaturesSection>
+        </ScrollReveal>
 
-      {/* MODULES SECTION */}
-      <ScrollReveal delay={0.1}>
-        <ModulesSection id="modules">
-          <Container>
-            <SectionHeader>
-              <h2>Core System Modules</h2>
-              <p>Built specifically around contractor workflow requirements and site management standards.</p>
-            </SectionHeader>
+        {/* MODULES SECTION */}
+        <ScrollReveal delay={0.05}>
+          <ModulesSection id="modules">
+            <Container>
+              <SectionHeader>
+                <h2>Core System Modules</h2>
+                <p>Built specifically around contractor workflow requirements and site management standards.</p>
+              </SectionHeader>
 
-            <ModulesGrid>
-              {modules.map((item, idx) => (
-                <motion.div
-                  key={idx}
-                  initial={{ opacity: 0, y: 30, scale: 0.97 }}
-                  whileInView={{ opacity: 1, y: 0, scale: 1 }}
-                  viewport={{ once: true, amount: 0.2 }}
-                  transition={{ duration: 0.55, ease: "easeOut", delay: idx * 0.08 }}
-                  whileHover={shouldReduceMotion ? undefined : { y: -4, scale: 1.01 }}
-                >
-                  <ModuleCard>
+              <ModulesGrid>
+                {modules.map((item, idx) => (
+                  <ModuleCard key={idx}>
                     <div className="top">
-                      <div className="module-icon">{item.icon}</div>
+                      <div className="module-icon" aria-hidden="true">{item.icon}</div>
                       <span className="tag">{item.tag}</span>
                     </div>
-                    <h4>{item.title}</h4>
+                    <h3>{item.title}</h3>
                     <p>{item.desc}</p>
                   </ModuleCard>
-                </motion.div>
-              ))}
-            </ModulesGrid>
-          </Container>
-        </ModulesSection>
-      </ScrollReveal>
+                ))}
+              </ModulesGrid>
+            </Container>
+          </ModulesSection>
+        </ScrollReveal>
 
-      {/* WORKFLOW SECTION */}
-      <ScrollReveal delay={0.1}>
-        <WorkflowSection id="workflow">
-          <Container>
-            <SectionHeader>
-              <h2>Simple 4-Step Site Workflow</h2>
-              <p>Designed for rapid adoption by site managers with zero learning curve.</p>
-            </SectionHeader>
+        {/* WORKFLOW SECTION */}
+        <ScrollReveal delay={0.05}>
+          <WorkflowSection id="workflow">
+            <Container>
+              <SectionHeader>
+                <h2>Simple 4-Step Site Workflow</h2>
+                <p>Designed for rapid adoption by site managers with zero learning curve.</p>
+              </SectionHeader>
 
-            <WorkflowGrid>
-              {workflowSteps.map((item, idx) => (
-                <motion.div
-                  key={idx}
-                  initial={{ opacity: 0, y: 25 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.2 }}
-                  transition={{ duration: 0.55, ease: "easeOut", delay: idx * 0.12 }}
-                  whileHover={shouldReduceMotion ? undefined : { y: -4 }}
-                >
-                  <WorkflowStepCard>
-                    <div className="step-num">{item.step}</div>
-                    <h4>{item.title}</h4>
+              <WorkflowGrid>
+                {workflowSteps.map((item, idx) => (
+                  <WorkflowStepCard key={idx}>
+                    <div className="step-num" aria-hidden="true">{item.step}</div>
+                    <h3>{item.title}</h3>
                     <p>{item.desc}</p>
                   </WorkflowStepCard>
-                </motion.div>
-              ))}
-            </WorkflowGrid>
-          </Container>
-        </WorkflowSection>
-      </ScrollReveal>
+                ))}
+              </WorkflowGrid>
+            </Container>
+          </WorkflowSection>
+        </ScrollReveal>
 
-      {/* WHY CHOOSE US / COMPARISON SECTION */}
-      <ScrollReveal delay={0.1}>
-        <ComparisonSection id="why-choose-us">
-          <Container>
-            <SectionHeader>
-              <h2>Why Choose Contractor Worker Management?</h2>
-              <p>See how digital automation transforms traditional site operations into an efficient enterprise workflow.</p>
-            </SectionHeader>
+        {/* WHY CHOOSE US / COMPARISON SECTION */}
+        <ScrollReveal delay={0.05}>
+          <ComparisonSection id="why-choose-us">
+            <Container>
+              <SectionHeader>
+                <h2>Why Choose Contractor Worker Management?</h2>
+                <p>See how digital automation transforms traditional site operations into an efficient enterprise workflow.</p>
+              </SectionHeader>
 
-            <ComparisonGrid>
-              <motion.div
-                initial={{ opacity: 0, x: -40 }}
-                whileInView={{ opacity: 1, x: 0 }}
-                viewport={{ once: true, amount: 0.2 }}
-                transition={{ duration: 0.6, ease: "easeOut" }}
-              >
+              <ComparisonGrid>
                 <ComparisonCard type="traditional">
                   <h3>
-                    <FiXCircle color="#dc2626" /> Traditional Manual Method
+                    <FiXCircle color="#dc2626" aria-hidden="true" /> Traditional Manual Method
                   </h3>
                   <ComparisonList>
                     <ComparisonItem type="traditional">
-                      <FiXCircle className="icon" />
+                      <FiXCircle className="icon" aria-hidden="true" />
                       <span>Manual paper registers prone to loss, damage, and unauthorized tampering.</span>
                     </ComparisonItem>
                     <ComparisonItem type="traditional">
-                      <FiXCircle className="icon" />
-                      <span>Frequent wage calculation errors and disputes regarding daily rates & overtime.</span>
+                      <FiXCircle className="icon" aria-hidden="true" />
+                      <span>Frequent wage calculation errors and disputes regarding daily rates &amp; overtime.</span>
                     </ComparisonItem>
                     <ComparisonItem type="traditional">
-                      <FiXCircle className="icon" />
+                      <FiXCircle className="icon" aria-hidden="true" />
                       <span>Days wasted every month manually compiling site attendance into Excel sheets.</span>
                     </ComparisonItem>
                     <ComparisonItem type="traditional">
-                      <FiXCircle className="icon" />
+                      <FiXCircle className="icon" aria-hidden="true" />
                       <span>No central visibility into active worker capacity or multi-site deployment.</span>
                     </ComparisonItem>
                   </ComparisonList>
                 </ComparisonCard>
-              </motion.div>
 
-              <motion.div
-                initial={{ opacity: 0, x: 40 }}
-                whileInView={{ opacity: 1, x: 0 }}
-                viewport={{ once: true, amount: 0.2 }}
-                transition={{ duration: 0.6, ease: "easeOut" }}
-              >
                 <ComparisonCard type="modern">
                   <h3>
-                    <FiCheckCircle color="#16a34a" /> Contractor Worker Management System
+                    <FiCheckCircle color="#16a34a" aria-hidden="true" /> Contractor Worker Management System
                   </h3>
                   <ComparisonList>
                     <ComparisonItem type="modern">
-                      <FiCheckCircle className="icon" />
-                      <span>Cloud-backed digital registration with full identity & bank documentation.</span>
+                      <FiCheckCircle className="icon" aria-hidden="true" />
+                      <span>Cloud-backed digital registration with full identity &amp; bank documentation.</span>
                     </ComparisonItem>
                     <ComparisonItem type="modern">
-                      <FiCheckCircle className="icon" />
+                      <FiCheckCircle className="icon" aria-hidden="true" />
                       <span>100% automated wage and payroll calculations with clear breakdown reports.</span>
                     </ComparisonItem>
                     <ComparisonItem type="modern">
-                      <FiCheckCircle className="icon" />
-                      <span>Instant 1-click PDF & Excel report exports for administrative audits.</span>
+                      <FiCheckCircle className="icon" aria-hidden="true" />
+                      <span>Instant 1-click PDF &amp; Excel report exports for administrative audits.</span>
                     </ComparisonItem>
                     <ComparisonItem type="modern">
-                      <FiCheckCircle className="icon" />
+                      <FiCheckCircle className="icon" aria-hidden="true" />
                       <span>Real-time multi-site monitoring dashboard accessible anywhere.</span>
                     </ComparisonItem>
                   </ComparisonList>
                 </ComparisonCard>
-              </motion.div>
-            </ComparisonGrid>
-          </Container>
-        </ComparisonSection>
-      </ScrollReveal>
+              </ComparisonGrid>
+            </Container>
+          </ComparisonSection>
+        </ScrollReveal>
 
-      {/* CALL TO ACTION */}
-      <ScrollReveal delay={0.1}>
-        <CTASection>
-          <Container>
-            <CTABox>
-              <h2>Ready to Digitize Your Workforce?</h2>
-              <p>Access your contractor admin portal to manage site workers, log daily attendance, and process payroll with complete accuracy.</p>
-              <motion.div
-                whileHover={{ scale: 1.03 }}
-                transition={{ type: "spring", stiffness: 300, damping: 20 }}
-              >
-                <PrimaryButton onClick={handleLoginClick} style={{ padding: "12px 28px", fontSize: "0.95rem", backgroundColor: "#2563eb" }}>
-                  Login to Dashboard <FiArrowRight size={18} />
+        {/* CALL TO ACTION */}
+        <ScrollReveal delay={0.05}>
+          <CTASection>
+            <Container>
+              <CTABox>
+                <h2>Ready to Digitize Your Workforce?</h2>
+                <p>Access your contractor admin portal to manage site workers, log daily attendance, and process payroll with complete accuracy.</p>
+                <PrimaryButton type="button" onClick={handleLoginClick} style={{ padding: "12px 28px", fontSize: "0.95rem", backgroundColor: "#2563eb" }}>
+                  Login to Dashboard <FiArrowRight size={18} aria-hidden="true" />
                 </PrimaryButton>
-              </motion.div>
-            </CTABox>
-          </Container>
-        </CTASection>
-      </ScrollReveal>
+              </CTABox>
+            </Container>
+          </CTASection>
+        </ScrollReveal>
+      </main>
 
       {/* FOOTER */}
       <ScrollReveal delay={0}>
@@ -800,24 +556,24 @@ const LandingPage = () => {
             <FooterGrid>
               <FooterCol>
                 <LogoGroup onClick={() => navigate("/")}>
-                  <LogoIcon style={{ background: "#2563eb" }}>C</LogoIcon>
+                  <LogoIcon style={{ background: "#2563eb" }} aria-hidden="true">C</LogoIcon>
                   <LogoText>
                     <span style={{ color: "#ffffff" }}>Contractor</span>
-                    <small style={{ color: "#9ca3af" }}>Worker Management System</small>
+                    <small style={{ color: "#cbd5e1" }}>Worker Management System</small>
                   </LogoText>
                 </LogoGroup>
                 <p>
                   Enterprise SaaS platform designed for contractors, construction firms, and site supervisors to streamline workforce management, attendance, and payroll.
                 </p>
                 <SocialRow>
-                  <a href="#github" aria-label="Github"><FiGithub /></a>
-                  <a href="#linkedin" aria-label="LinkedIn"><FiLinkedin /></a>
-                  <a href="#twitter" aria-label="Twitter"><FiTwitter /></a>
+                  <a href="#github" aria-label="Github"><FiGithub aria-hidden="true" /></a>
+                  <a href="#linkedin" aria-label="LinkedIn"><FiLinkedin aria-hidden="true" /></a>
+                  <a href="#twitter" aria-label="Twitter"><FiTwitter aria-hidden="true" /></a>
                 </SocialRow>
               </FooterCol>
 
               <FooterCol>
-                <h5>Quick Links</h5>
+                <h2>Quick Links</h2>
                 <ul>
                   <li><a href="#features" onClick={(e) => { e.preventDefault(); scrollToSection("features"); }}>Features</a></li>
                   <li><a href="#modules" onClick={(e) => { e.preventDefault(); scrollToSection("modules"); }}>Modules</a></li>
@@ -828,33 +584,33 @@ const LandingPage = () => {
               </FooterCol>
 
               <FooterCol>
-                <h5>Core Modules</h5>
+                <h2>Core Modules</h2>
                 <ul>
-                  <li><a href="/login">Worker Profiles</a></li>
-                  <li><a href="/login">Site Management</a></li>
-                  <li><a href="/login">Attendance Logging</a></li>
-                  <li><a href="/login">Payroll & Wages</a></li>
+                  <li><Link to="/login">Worker Profiles</Link></li>
+                  <li><Link to="/login">Site Management</Link></li>
+                  <li><Link to="/login">Attendance Logging</Link></li>
+                  <li><Link to="/login">Payroll &amp; Wages</Link></li>
                 </ul>
               </FooterCol>
 
               <FooterCol>
-                <h5>Contact & Access</h5>
+                <h2>Contact &amp; Access</h2>
                 <ul>
                   <li style={{ color: "#cbd5e1", fontSize: "0.88rem", display: "flex", alignItems: "center", gap: 8 }}>
-                    <FiMail /> support@contractor-cms.com
+                    <FiMail aria-hidden="true" /> support@contractor-cms.com
                   </li>
                   <li style={{ color: "#cbd5e1", fontSize: "0.88rem", display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
-                    <FiPhone /> +91 (800) 123-4567
+                    <FiPhone aria-hidden="true" /> +91 (800) 123-4567
                   </li>
                   <li style={{ marginTop: 16 }}>
-                    <PrimaryButton onClick={handleLoginClick} style={{ padding: "8px 16px", fontSize: "0.85rem" }}>
+                    <PrimaryButton type="button" onClick={handleLoginClick} style={{ padding: "8px 16px", fontSize: "0.85rem" }}>
                       Login Portal
                     </PrimaryButton>
                   </li>
                   <li style={{ marginTop: 12 }}>
-                    <a href="/super-admin/login" style={{ color: "#9ca3af", fontSize: "0.8rem", textDecoration: "none" }}>
+                    <Link to="/super-admin/login" style={{ color: "#cbd5e1", fontSize: "0.8rem", textDecoration: "none" }}>
                       Platform Admin
-                    </a>
+                    </Link>
                   </li>
                 </ul>
               </FooterCol>

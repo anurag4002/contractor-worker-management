@@ -1,9 +1,5 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
-
-import { registerPdfFonts } from "../../utils/pdfFonts";
 import authService from "../../services/auth.service";
 import { useAuth } from "../../context/AuthContext";
 import { showError } from "../../components/common/toast";
@@ -46,6 +42,8 @@ const sanitizeFileName = (name) =>
 const SalarySlipModal = ({ open, worker, onClose }) => {
   const { user } = useAuth();
   const [companyName, setCompanyName] = useState(COMPANY_NAME_FALLBACK);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const pdfLockRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -96,9 +94,23 @@ const SalarySlipModal = ({ open, worker, onClose }) => {
       : "Pending";
 
   const downloadSalarySlipPDF = async () => {
-    if (!worker) return;
+    if (!worker || downloadingPdf || pdfLockRef.current) return;
 
     try {
+      pdfLockRef.current = true;
+      setDownloadingPdf(true);
+
+      const [
+        { default: jsPDF },
+        autoTableModule,
+        { registerPdfFonts },
+      ] = await Promise.all([
+        import("jspdf"),
+        import("jspdf-autotable"),
+        import("../../utils/pdfFonts"),
+      ]);
+      const autoTable = autoTableModule.default || autoTableModule;
+
       const workerObj = worker.worker || {};
       const site = worker.site || {};
 
@@ -198,6 +210,9 @@ const SalarySlipModal = ({ open, worker, onClose }) => {
     } catch {
       console.error("Salary slip PDF generation failed:");
       showError("Failed to generate salary slip PDF.");
+    } finally {
+      pdfLockRef.current = false;
+      setDownloadingPdf(false);
     }
   };
 
@@ -277,7 +292,9 @@ const SalarySlipModal = ({ open, worker, onClose }) => {
           </Grid>
         </Body>
         <Footer>
-          <SecondaryButton onClick={downloadSalarySlipPDF}>Download PDF</SecondaryButton>
+          <SecondaryButton onClick={downloadSalarySlipPDF} disabled={downloadingPdf}>
+            {downloadingPdf ? "Preparing PDF…" : "Download PDF"}
+          </SecondaryButton>
           <Button onClick={onClose}>Close</Button>
         </Footer>
       </Modal>

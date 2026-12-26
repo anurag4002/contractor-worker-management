@@ -184,35 +184,6 @@
 }
 
 
-html {
-  background-color: var(--bg);
-  color: var(--text);
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-html::-webkit-scrollbar {
-  display: none;
-}
-
-body {
-  background-color: var(--bg);
-  color: var(--text);
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-  min-height: 100vh;
-  min-height: 100dvh;
-}
-
-body::-webkit-scrollbar {
-  display: none;
-}
-
-#root {
-  min-height: 100vh;
-  min-height: 100dvh;
-}
-
 *,
 *::before,
 *::after {

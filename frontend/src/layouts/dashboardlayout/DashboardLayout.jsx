@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Outlet, useNavigate } from "react-router-dom";
 import { FiClock, FiXCircle, FiCreditCard } from "react-icons/fi";
 
 import Sidebar from "../sidebar/Sidebar";
 import Header from "../header/Header";
+import ErrorBoundary from "../../components/common/ErrorBoundary";
+import RouteFallback from "../../components/common/RouteFallback";
 
 import {
   LayoutWrapper,
@@ -73,7 +75,11 @@ const DashboardLayout = () => {
         <ContentWrapper>
           <Header toggleSidebar={toggleSidebar} />
           <MainContent>
-            <Outlet />
+            <ErrorBoundary>
+              <Suspense fallback={<RouteFallback />}>
+                <Outlet />
+              </Suspense>
+            </ErrorBoundary>
           </MainContent>
         </ContentWrapper>
       </LayoutWrapper>
@@ -135,7 +141,11 @@ const DashboardLayout = () => {
         )}
 
         <MainContent>
-          <Outlet />
+          <ErrorBoundary>
+            <Suspense fallback={<RouteFallback />}>
+              <Outlet />
+            </Suspense>
+          </ErrorBoundary>
         </MainContent>
       </ContentWrapper>
     </LayoutWrapper>

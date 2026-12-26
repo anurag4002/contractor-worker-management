@@ -1,266 +1,278 @@
+import { Suspense } from "react";
 import {
   Routes,
   Route,
   Navigate,
 } from "react-router-dom";
 
-import ProtectedRoute from "./ProtectedRoute";
 import SuperAdminRoute from "./SuperAdminRoute";
-
-import DashboardLayout from "../layouts/dashboardlayout/DashboardLayout";
-import SuperAdminLayout from "../layouts/superadminlayout/SuperAdminLayout";
-
-import Login from "../pages/auth/Login";
-import Register from "../pages/auth/Register";
-import ForgotPassword from "../pages/auth/ForgotPassword";
-import ResetPassword from "../pages/auth/ResetPassword";
-
-import Dashboard from "../pages/dashboard/Dashboard";
 import ErrorBoundary from "../components/common/ErrorBoundary";
-import Workers from "../pages/workers/Workers";
-import WorkerDetails from "../pages/workers/WorkerDetails";
-import EditWorker from "../pages/workers/EditWorker";
-import Attendance from "../pages/attendance/Attendance";
-import Salary from "../pages/salary/Salary";
-import Sites from "../pages/sites/Sites";
-import Payroll from "../pages/payroll/Payroll";
-import Reports from "../pages/reports/Reports";
-import Settings from "../pages/settings/Settings";
-
-import Profile from "../pages/auth/profile/Profile";
-import ChangePassword from "../pages/auth/ChangePassword";
+import RouteFallback from "../components/common/RouteFallback";
+import RouteSeoManager from "../components/common/RouteSeoManager";
 import LandingPage from "../pages/landing/LandingPage";
-import PrivacyPolicy from "../pages/legal/PrivacyPolicy";
+import { lazyWithRetry } from "../utils/lazyWithRetry";
 
-import Pricing from "../pages/subscription/Pricing";
-import Subscription from "../pages/subscription/Subscription";
-import OnboardingPayment from "../pages/subscription/OnboardingPayment";
-import OnboardingSuccess from "../pages/subscription/OnboardingSuccess";
-import Checkout from "../pages/subscription/Checkout";
+const ProtectedWorkspaceProviders = lazyWithRetry(
+  () => import("./ProtectedWorkspaceProviders"),
+  "protected-workspace-providers"
+);
+const GoogleOAuthBoundary = lazyWithRetry(
+  () => import("../components/auth/GoogleOAuthBoundary"),
+  "google-oauth-boundary"
+);
 
-import SuperAdminLogin from "../pages/superadmin/SuperAdminLogin";
-import SuperAdminDashboard from "../pages/superadmin/SuperAdminDashboard";
-import Contractors from "../pages/superadmin/Contractors";
-import ContractorDetails from "../pages/superadmin/ContractorDetails";
-import Subscriptions from "../pages/superadmin/Subscriptions";
-import Plans from "../pages/superadmin/Plans";
-import Payments from "../pages/superadmin/Payments";
-import Expiring from "../pages/superadmin/Expiring";
+const DashboardLayout = lazyWithRetry(
+  () => import("../layouts/dashboardlayout/DashboardLayout"),
+  "dashboard-layout"
+);
+const SuperAdminLayout = lazyWithRetry(
+  () => import("../layouts/superadminlayout/SuperAdminLayout"),
+  "superadmin-layout"
+);
+
+const Login = lazyWithRetry(() => import("../pages/auth/Login"), "login");
+const Register = lazyWithRetry(() => import("../pages/auth/Register"), "register");
+const ForgotPassword = lazyWithRetry(
+  () => import("../pages/auth/ForgotPassword"),
+  "forgot-password"
+);
+const ResetPassword = lazyWithRetry(
+  () => import("../pages/auth/ResetPassword"),
+  "reset-password"
+);
+
+const Dashboard = lazyWithRetry(() => import("../pages/dashboard/Dashboard"), "dashboard");
+const Workers = lazyWithRetry(() => import("../pages/workers/Workers"), "workers");
+const WorkerDetails = lazyWithRetry(
+  () => import("../pages/workers/WorkerDetails"),
+  "worker-details"
+);
+const EditWorker = lazyWithRetry(
+  () => import("../pages/workers/EditWorker"),
+  "edit-worker"
+);
+const Attendance = lazyWithRetry(() => import("../pages/attendance/Attendance"), "attendance");
+const Salary = lazyWithRetry(() => import("../pages/salary/Salary"), "salary");
+const Sites = lazyWithRetry(() => import("../pages/sites/Sites"), "sites");
+const Payroll = lazyWithRetry(() => import("../pages/payroll/Payroll"), "payroll");
+const Reports = lazyWithRetry(() => import("../pages/reports/Reports"), "reports");
+const Settings = lazyWithRetry(() => import("../pages/settings/Settings"), "settings");
+
+const Profile = lazyWithRetry(() => import("../pages/auth/profile/Profile"), "profile");
+const ChangePassword = lazyWithRetry(
+  () => import("../pages/auth/ChangePassword"),
+  "change-password"
+);
+const PrivacyPolicy = lazyWithRetry(
+  () => import("../pages/legal/PrivacyPolicy"),
+  "privacy-policy"
+);
+
+const Pricing = lazyWithRetry(() => import("../pages/subscription/Pricing"), "pricing");
+const Subscription = lazyWithRetry(
+  () => import("../pages/subscription/Subscription"),
+  "subscription"
+);
+const OnboardingPayment = lazyWithRetry(
+  () => import("../pages/subscription/OnboardingPayment"),
+  "onboarding-payment"
+);
+const OnboardingSuccess = lazyWithRetry(
+  () => import("../pages/subscription/OnboardingSuccess"),
+  "onboarding-success"
+);
+const Checkout = lazyWithRetry(() => import("../pages/subscription/Checkout"), "checkout");
+
+const SuperAdminLogin = lazyWithRetry(
+  () => import("../pages/superadmin/SuperAdminLogin"),
+  "superadmin-login"
+);
+const SuperAdminDashboard = lazyWithRetry(
+  () => import("../pages/superadmin/SuperAdminDashboard"),
+  "superadmin-dashboard"
+);
+const Contractors = lazyWithRetry(
+  () => import("../pages/superadmin/Contractors"),
+  "superadmin-contractors"
+);
+const ContractorDetails = lazyWithRetry(
+  () => import("../pages/superadmin/ContractorDetails"),
+  "superadmin-contractor-details"
+);
+const Subscriptions = lazyWithRetry(
+  () => import("../pages/superadmin/Subscriptions"),
+  "superadmin-subscriptions"
+);
+const Plans = lazyWithRetry(() => import("../pages/superadmin/Plans"), "superadmin-plans");
+const Payments = lazyWithRetry(
+  () => import("../pages/superadmin/Payments"),
+  "superadmin-payments"
+);
+const Expiring = lazyWithRetry(
+  () => import("../pages/superadmin/Expiring"),
+  "superadmin-expiring"
+);
 
 const AppRoutes = () => {
   return (
-    <Routes>
-      {/* Public Routes */}
-      <Route
-        path="/"
-        element={<LandingPage />}
-      />
+    <ErrorBoundary>
+      <RouteSeoManager />
+      <Suspense fallback={<RouteFallback fullHeight />}>
+        <Routes>
+          {/* Public Routes */}
+          <Route path="/" element={<LandingPage />} />
 
-      <Route
-        path="/login"
-        element={<Login />}
-      />
-
-      <Route
-        path="/register"
-        element={<Register />}
-      />
-
-      <Route
-        path="/pricing"
-        element={<Pricing />}
-      />
-
-      <Route
-        path="/onboarding/payment"
-        element={<OnboardingPayment />}
-      />
-
-      <Route
-        path="/onboarding/success"
-        element={<OnboardingSuccess />}
-      />
-
-      <Route
-        path="/forgot-password"
-        element={<ForgotPassword />}
-      />
-
-      <Route
-        path="/reset-password"
-        element={<ResetPassword />}
-      />
-
-      <Route
-        path="/super-admin/login"
-        element={<SuperAdminLogin />}
-      />
-
-      <Route
-        path="/privacy-policy"
-        element={<PrivacyPolicy />}
-      />
-
-      {/* Protected Routes */}
-
-      <Route element={<ProtectedRoute />}>
-        <Route element={<DashboardLayout />}>
           <Route
-            path="/dashboard"
+            path="/login"
             element={
-              <ErrorBoundary>
-                <Dashboard />
-              </ErrorBoundary>
+              <GoogleOAuthBoundary>
+                <Login />
+              </GoogleOAuthBoundary>
             }
           />
 
           <Route
-            path="/workers"
-            element={<Workers />}
-          />
-
-          <Route
-            path="/workers/:id"
-            element={<WorkerDetails />}
-          />
-
-          <Route
-            path="/workers/:id/edit"
-            element={<EditWorker />}
-          />
-
-          <Route
-            path="/attendance"
-            element={<Attendance />}
-          />
-
-          <Route
-            path="/salary"
-            element={<Salary />}
-          />
-
-          <Route
-            path="/sites"
-            element={<Sites />}
-          />
-
-          <Route
-            path="/payroll"
-            element={<Payroll />}
-          />
-
-          <Route
-            path="/reports"
-            element={<Reports />}
-          />
-
-          <Route
-            path="/settings"
-            element={<Settings />}
-          />
-
-          <Route
-            path="/profile"
-            element={<Profile />}
-          />
-
-          <Route
-            path="/change-password"
-            element={<ChangePassword />}
-          />
-
-          <Route
-            path="/subscription"
-            element={<Subscription />}
-          />
-
-          <Route
-            path="/checkout"
-            element={<Checkout />}
-          />
-        </Route>
-      </Route>
-
-      {/* Super Admin Routes */}
-
-      <Route
-        path="/super-admin"
-        element={<Navigate to="/super-admin/dashboard" replace />}
-      />
-
-      <Route element={<SuperAdminRoute />}>
-        <Route element={<SuperAdminLayout />}>
-          <Route
-            path="/super-admin/dashboard"
+            path="/register"
             element={
-              <ErrorBoundary description="Failed to load the platform dashboard.">
-                <SuperAdminDashboard />
-              </ErrorBoundary>
+              <GoogleOAuthBoundary>
+                <Register />
+              </GoogleOAuthBoundary>
             }
           />
-          <Route
-            path="/super-admin/contractors"
-            element={
-              <ErrorBoundary description="Failed to load contractors.">
-                <Contractors />
-              </ErrorBoundary>
-            }
-          />
-          <Route
-            path="/super-admin/contractors/:tenantId"
-            element={
-              <ErrorBoundary description="Failed to load contractor details.">
-                <ContractorDetails />
-              </ErrorBoundary>
-            }
-          />
-          <Route
-            path="/super-admin/subscriptions"
-            element={
-              <ErrorBoundary description="Failed to load subscriptions.">
-                <Subscriptions />
-              </ErrorBoundary>
-            }
-          />
-          <Route
-            path="/super-admin/payments"
-            element={
-              <ErrorBoundary description="Failed to load payments.">
-                <Payments />
-              </ErrorBoundary>
-            }
-          />
-          <Route
-            path="/super-admin/expiring"
-            element={
-              <ErrorBoundary description="Failed to load expiring subscriptions.">
-                <Expiring />
-              </ErrorBoundary>
-            }
-          />
-          <Route
-            path="/super-admin/plans"
-            element={
-              <ErrorBoundary description="Failed to load subscription plans.">
-                <Plans />
-              </ErrorBoundary>
-            }
-          />
-        </Route>
-      </Route>
 
-      {/* 404 */}
+          <Route path="/pricing" element={<Pricing />} />
 
-      <Route
-        path="*"
-        element={
-          <Navigate
-            to="/login"
-            replace
+          <Route path="/onboarding/payment" element={<OnboardingPayment />} />
+
+          <Route path="/onboarding/success" element={<OnboardingSuccess />} />
+
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+
+          <Route path="/reset-password" element={<ResetPassword />} />
+
+          <Route path="/super-admin/login" element={<SuperAdminLogin />} />
+
+          <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+
+          {/* Protected Routes */}
+          <Route element={<ProtectedWorkspaceProviders />}>
+            <Route element={<DashboardLayout />}>
+              <Route
+                path="/dashboard"
+                element={
+                  <ErrorBoundary>
+                    <Dashboard />
+                  </ErrorBoundary>
+                }
+              />
+
+              <Route path="/workers" element={<Workers />} />
+
+              <Route path="/workers/:id" element={<WorkerDetails />} />
+
+              <Route path="/workers/:id/edit" element={<EditWorker />} />
+
+              <Route path="/attendance" element={<Attendance />} />
+
+              <Route path="/salary" element={<Salary />} />
+
+              <Route path="/sites" element={<Sites />} />
+
+              <Route path="/payroll" element={<Payroll />} />
+
+              <Route path="/reports" element={<Reports />} />
+
+              <Route path="/settings" element={<Settings />} />
+
+              <Route
+                path="/profile"
+                element={
+                  <GoogleOAuthBoundary>
+                    <Profile />
+                  </GoogleOAuthBoundary>
+                }
+              />
+
+              <Route path="/change-password" element={<ChangePassword />} />
+
+              <Route path="/subscription" element={<Subscription />} />
+
+              <Route path="/checkout" element={<Checkout />} />
+            </Route>
+          </Route>
+
+          {/* Super Admin Routes */}
+          <Route
+            path="/super-admin"
+            element={<Navigate to="/super-admin/dashboard" replace />}
           />
-        }
-      />
-    </Routes>
+
+          <Route element={<SuperAdminRoute />}>
+            <Route element={<SuperAdminLayout />}>
+              <Route
+                path="/super-admin/dashboard"
+                element={
+                  <ErrorBoundary description="Failed to load the platform dashboard.">
+                    <SuperAdminDashboard />
+                  </ErrorBoundary>
+                }
+              />
+              <Route
+                path="/super-admin/contractors"
+                element={
+                  <ErrorBoundary description="Failed to load contractors.">
+                    <Contractors />
+                  </ErrorBoundary>
+                }
+              />
+              <Route
+                path="/super-admin/contractors/:tenantId"
+                element={
+                  <ErrorBoundary description="Failed to load contractor details.">
+                    <ContractorDetails />
+                  </ErrorBoundary>
+                }
+              />
+              <Route
+                path="/super-admin/subscriptions"
+                element={
+                  <ErrorBoundary description="Failed to load subscriptions.">
+                    <Subscriptions />
+                  </ErrorBoundary>
+                }
+              />
+              <Route
+                path="/super-admin/payments"
+                element={
+                  <ErrorBoundary description="Failed to load payments.">
+                    <Payments />
+                  </ErrorBoundary>
+                }
+              />
+              <Route
+                path="/super-admin/expiring"
+                element={
+                  <ErrorBoundary description="Failed to load expiring subscriptions.">
+                    <Expiring />
+                  </ErrorBoundary>
+                }
+              />
+              <Route
+                path="/super-admin/plans"
+                element={
+                  <ErrorBoundary description="Failed to load subscription plans.">
+                    <Plans />
+                  </ErrorBoundary>
+                }
+              />
+            </Route>
+          </Route>
+
+          {/* 404 */}
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Routes>
+      </Suspense>
+    </ErrorBoundary>
   );
 };
 

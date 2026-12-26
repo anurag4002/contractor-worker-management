@@ -228,27 +228,55 @@ export const SecondaryButton = styled.button`
    HERO SECTION
    ========================================================================== */
 export const HeroSection = styled.section`
+  position: relative;
+  overflow: hidden;
   padding: 56px 0 40px;
   text-align: center;
   background-color: #0f172a;
-  background-image:
-    linear-gradient(
+
+  > ${Container} {
+    position: relative;
+    z-index: 1;
+  }
+`;
+
+export const HeroBackground = styled.div`
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+
+  picture,
+  img {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  img {
+    object-fit: cover;
+    object-position: center 42%;
+
+    @media (max-width: 768px) {
+      object-position: center 30%;
+    }
+  }
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
       rgba(15, 23, 42, 0.68),
       rgba(15, 23, 42, 0.78)
-    ),
-    url("/images/landing-construction-team.webp");
-  background-size: cover;
-  background-position: center 42%;
-  background-repeat: no-repeat;
+    );
 
-  @media (max-width: 768px) {
-    background-image:
-      linear-gradient(
+    @media (max-width: 768px) {
+      background: linear-gradient(
         rgba(15, 23, 42, 0.72),
         rgba(15, 23, 42, 0.82)
-      ),
-      url("/images/landing-construction-team-mobile.webp");
-    background-position: center 30%;
+      );
+    }
   }
 `;
 
@@ -256,9 +284,9 @@ export const Badge = styled.div`
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background-color: var(--primary-light);
-  border: 1px solid var(--primary);
-  color: var(--primary);
+  background-color: rgba(30, 58, 95, 0.92);
+  border: 1px solid rgba(147, 197, 253, 0.45);
+  color: #dbeafe;
   padding: 6px 14px;
   border-radius: 9999px;
   font-size: 0.82rem;
@@ -332,7 +360,7 @@ export const MockDots = styled.div`
 export const MockTitle = styled.span`
   font-size: 0.82rem;
   font-weight: 600;
-  color: var(--text-secondary);
+  color: var(--text);
 `;
 
 export const MockBody = styled.div`
@@ -362,7 +390,7 @@ export const MockCard = styled.div`
 
   .meta {
     span { display: block; font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); }
-    h4 { margin: 6px 0 0; font-size: 1.35rem; font-weight: 800; color: var(--text); }
+    .mock-value { margin: 6px 0 0; font-size: 1.35rem; font-weight: 800; color: var(--text); line-height: 1.3; }
   }
 
   .icon-box {
@@ -384,7 +412,7 @@ export const MockTableCard = styled.div`
   width: 100%;
   max-width: 100%;
 
-  h5 {
+  .mock-table-title {
     margin: 0 0 12px;
     font-size: 0.9rem;
     font-weight: 700;
@@ -457,15 +485,16 @@ export const TrustCard = styled.div`
   text-align: center;
   padding: 12px;
 
-  h3 {
+  .trust-value {
     font-size: 2rem;
     font-weight: 800;
     color: var(--primary);
     margin: 0 0 4px;
     letter-spacing: -0.02em;
+    line-height: 1.2;
   }
 
-  p {
+  p:not(.trust-value) {
     font-size: 0.9rem;
     font-weight: 600;
     color: var(--text-secondary);
@@ -502,6 +531,8 @@ export const SectionHeader = styled.div`
    ========================================================================== */
 export const FeaturesSection = styled.section`
   padding: 72px 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 620px;
 `;
 
 export const FeaturesGrid = styled.div`
@@ -570,6 +601,8 @@ export const ModulesSection = styled.section`
   background: var(--surface);
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 620px;
 `;
 
 export const ModulesGrid = styled.div`
@@ -621,7 +654,7 @@ export const ModuleCard = styled.div`
     text-transform: uppercase;
   }
 
-  h4 {
+  h3 {
     font-size: 1.05rem;
     font-weight: 700;
     color: var(--text);
@@ -641,6 +674,8 @@ export const ModuleCard = styled.div`
    ========================================================================== */
 export const WorkflowSection = styled.section`
   padding: 72px 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 420px;
 `;
 
 export const WorkflowGrid = styled.div`
@@ -677,7 +712,7 @@ export const WorkflowStepCard = styled.div`
     margin-bottom: 16px;
   }
 
-  h4 {
+  h3 {
     font-size: 1rem;
     font-weight: 700;
     color: var(--text);
@@ -700,6 +735,8 @@ export const ComparisonSection = styled.section`
   background: var(--surface);
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 520px;
 `;
 
 export const ComparisonGrid = styled.div`
@@ -762,6 +799,8 @@ export const ComparisonItem = styled.li`
    ========================================================================== */
 export const CTASection = styled.section`
   padding: 72px 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 340px;
 `;
 
 export const CTABox = styled.div`
@@ -781,7 +820,7 @@ export const CTABox = styled.div`
 
   p {
     font-size: 1rem;
-    color: #9ca3af;
+    color: #cbd5e1;
     max-width: 540px;
     margin: 0 auto 28px;
   }
@@ -795,6 +834,8 @@ export const Footer = styled.footer`
   color: #9ca3af;
   border-top: 1px solid #1e293b;
   padding: 56px 0 32px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 380px;
 `;
 
 export const FooterGrid = styled.div`
@@ -813,7 +854,7 @@ export const FooterGrid = styled.div`
 `;
 
 export const FooterCol = styled.div`
-  h5 {
+  h2 {
     color: #ffffff;
     font-size: 0.92rem;
     font-weight: 700;
@@ -824,7 +865,7 @@ export const FooterCol = styled.div`
     font-size: 0.88rem;
     line-height: 1.6;
     margin: 12px 0 0;
-    color: var(--text-secondary);
+    color: #cbd5e1;
   }
 
   ul {
@@ -836,7 +877,7 @@ export const FooterCol = styled.div`
       margin-bottom: 10px;
 
       a {
-        color: var(--text-secondary);
+        color: #cbd5e1;
         text-decoration: none;
         font-size: 0.88rem;
         transition: color 200ms ease;
@@ -858,8 +899,8 @@ export const SocialRow = styled.div`
     width: 34px;
     height: 34px;
     border-radius: 6px;
-    background: var(--surface-secondary);
-    color: var(--text-secondary);
+    background: #1e293b;
+    color: #cbd5e1;
     display: grid;
     place-items: center;
     font-size: 1rem;
@@ -873,13 +914,13 @@ export const SocialRow = styled.div`
 `;
 
 export const FooterBottom = styled.div`
-  border-top: 1px solid var(--border);
+  border-top: 1px solid #1e293b;
   padding-top: 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   font-size: 0.82rem;
-  color: var(--text-secondary);
+  color: #cbd5e1;
   flex-wrap: wrap;
   gap: 12px;
 `;

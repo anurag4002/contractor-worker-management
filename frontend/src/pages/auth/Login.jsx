@@ -386,7 +386,7 @@ const Login = () => {
   const currentYear = new Date().getFullYear();
 
   return (
-    <LoginPage>
+    <LoginPage as="main">
       <LoginWrapper>
         <LeftSection>
           <LoginIntro />

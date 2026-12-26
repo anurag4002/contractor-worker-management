@@ -1,5 +1,8 @@
-import { useRef, useState, useEffect, useCallback } from "react";
-import { useInView, useReducedMotion } from "framer-motion";
+import { useState, useEffect, useCallback } from "react";
+import {
+  useInViewObserver,
+  usePrefersReducedMotion,
+} from "../../hooks/useInViewObserver";
 import useCountUp from "../../hooks/useCountUp";
 
 const formatCount = (value, decimals, prefix, suffix) => {
@@ -17,9 +20,8 @@ export const CountUp = ({
   delay = 0,
   shouldStart = false,
 }) => {
-  const ref = useRef(null);
-  const isInView = useInView(ref, { once: true, amount: 0.3 });
-  const shouldReduceMotion = useReducedMotion();
+  const [ref, isInView] = useInViewObserver({ threshold: 0.3, once: true });
+  const shouldReduceMotion = usePrefersReducedMotion();
 
   const active = shouldStart && isInView;
   const [started, setStarted] = useState(false);
@@ -29,6 +31,7 @@ export const CountUp = ({
       const timer = setTimeout(() => setStarted(true), delay * 1000);
       return () => clearTimeout(timer);
     }
+    return undefined;
   }, [active, started, delay]);
 
   const formatter = useCallback(
@@ -37,23 +40,12 @@ export const CountUp = ({
   );
   const display = useCountUp(value, duration, started, formatter);
 
-  if (shouldReduceMotion) {
-    return (
-      <span
-        ref={ref}
-        style={{ fontVariantNumeric: "tabular-nums", display: "inline-block" }}
-      >
-        {formatCount(value, decimals, prefix, suffix)}
-      </span>
-    );
-  }
-
   return (
     <span
       ref={ref}
       style={{ fontVariantNumeric: "tabular-nums", display: "inline-block" }}
     >
-      {display}
+      {shouldReduceMotion ? formatCount(value, decimals, prefix, suffix) : display}
     </span>
   );
 };
