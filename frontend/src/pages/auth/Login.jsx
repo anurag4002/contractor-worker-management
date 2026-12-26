@@ -9,7 +9,6 @@ import { useNavigate } from "react-router-dom";
 import { useGoogleOAuth } from "@react-oauth/google";
 
 import { useAuth } from "../../context/AuthContext";
-import { useTheme } from "../../context/ThemeContext";
 import useForm from "../../hooks/useForm";
 import useFormErrors from "../../hooks/useFormErrors";
 import { validateLogin } from "../../validators/auth.validator";
@@ -114,7 +113,6 @@ const Login = () => {
   const navigate = useNavigate();
 
   const { login, googleLogin, startGoogleRegistration } = useAuth();
-  const { theme } = useTheme();
   const { clientId, locale, scriptLoadedSuccessfully } = useGoogleOAuth();
 
   const [showPassword, setShowPassword] = useState(false);
@@ -291,6 +289,8 @@ const Login = () => {
       return undefined;
     }
 
+    let frameId = null;
+
     const measureWidth = () => {
       const styles = window.getComputedStyle(wrapper);
       const horizontalPadding =
@@ -303,26 +303,40 @@ const Login = () => {
       );
     };
 
-    const frameId = requestAnimationFrame(measureWidth);
+    const scheduleMeasure = () => {
+      if (frameId !== null) {
+        cancelAnimationFrame(frameId);
+      }
+      frameId = requestAnimationFrame(() => {
+        frameId = null;
+        measureWidth();
+      });
+    };
+
+    scheduleMeasure();
 
     if (typeof ResizeObserver === "undefined") {
-      window.addEventListener("resize", measureWidth);
+      window.addEventListener("resize", scheduleMeasure);
       return () => {
-        cancelAnimationFrame(frameId);
-        window.removeEventListener("resize", measureWidth);
+        if (frameId !== null) {
+          cancelAnimationFrame(frameId);
+        }
+        window.removeEventListener("resize", scheduleMeasure);
       };
     }
 
     const observer = new ResizeObserver(() => {
-      measureWidth();
+      scheduleMeasure();
     });
     observer.observe(wrapper);
 
     return () => {
-      cancelAnimationFrame(frameId);
+      if (frameId !== null) {
+        cancelAnimationFrame(frameId);
+      }
       observer.disconnect();
     };
-  }, [theme]);
+  }, []);
 
   useEffect(() => {
     if (!scriptLoadedSuccessfully || !clientId) {
@@ -370,10 +384,11 @@ const Login = () => {
     container.innerHTML = "";
     googleAccountsId.renderButton(container, {
       type: "standard",
-      theme: theme === "dark" ? "filled_black" : "outline",
-      shape: "pill",
+      theme: "outline",
+      shape: "rectangular",
       size: "large",
       text: "continue_with",
+      logo_alignment: "left",
       width: String(googleButtonWidth),
       ...(locale ? { locale } : {}),
     });
@@ -381,7 +396,7 @@ const Login = () => {
     return () => {
       container.innerHTML = "";
     };
-  }, [scriptLoadedSuccessfully, clientId, locale, theme, googleButtonWidth]);
+  }, [scriptLoadedSuccessfully, clientId, locale, googleButtonWidth]);
 
   const currentYear = new Date().getFullYear();
 

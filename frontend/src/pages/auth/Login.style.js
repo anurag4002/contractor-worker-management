@@ -489,31 +489,27 @@ export const GoogleLoginWrapper = styled.div`
   width: 100%;
   min-width: 0;
   min-height: 48px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  place-items: center;
-  border-radius: 0.8rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  background: transparent;
+  padding: 0;
+
   opacity: ${({ $disabled }) => ($disabled ? 0.6 : 1)};
   pointer-events: ${({ $disabled }) => ($disabled ? "none" : "auto")};
-  transition: opacity 0.2s, box-shadow 0.2s;
 
-  .dark & {
-    padding-inline: 4px;
-    background: #202124;
-    box-shadow: inset 0 0 0 1px var(--border);
-  }
+  transition: opacity 0.2s ease;
 
   &:focus-within {
     outline: 2px solid var(--primary);
     outline-offset: 3px;
+    border-radius: 0.8rem;
   }
 
-  > div {
-    max-width: 100%;
-  }
-
+  /* Prevent global iframe max-width: 100% from clipping Google's -10px horizontal margin buffer */
   iframe {
-    max-width: 100%;
+    max-width: none;
   }
 `;
 
