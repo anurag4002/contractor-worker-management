@@ -531,8 +531,6 @@ export const SectionHeader = styled.div`
    ========================================================================== */
 export const FeaturesSection = styled.section`
   padding: 72px 0;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 620px;
 `;
 
 export const FeaturesGrid = styled.div`
@@ -601,8 +599,6 @@ export const ModulesSection = styled.section`
   background: var(--surface);
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
-  content-visibility: auto;
-  contain-intrinsic-size: auto 620px;
 `;
 
 export const ModulesGrid = styled.div`
@@ -674,8 +670,6 @@ export const ModuleCard = styled.div`
    ========================================================================== */
 export const WorkflowSection = styled.section`
   padding: 72px 0;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 420px;
 `;
 
 export const WorkflowGrid = styled.div`
@@ -735,8 +729,6 @@ export const ComparisonSection = styled.section`
   background: var(--surface);
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
-  content-visibility: auto;
-  contain-intrinsic-size: auto 520px;
 `;
 
 export const ComparisonGrid = styled.div`
@@ -799,8 +791,6 @@ export const ComparisonItem = styled.li`
    ========================================================================== */
 export const CTASection = styled.section`
   padding: 72px 0;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 340px;
 `;
 
 export const CTABox = styled.div`
@@ -834,8 +824,6 @@ export const Footer = styled.footer`
   color: #9ca3af;
   border-top: 1px solid #1e293b;
   padding: 56px 0 32px;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 380px;
 `;
 
 export const FooterGrid = styled.div`

@@ -1,5 +1,7 @@
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ScrollReveal } from "./ScrollReveal";
+import { usePrefersReducedMotion } from "../../hooks/useInViewObserver";
 import { AnimatedStat } from "../../components/countup/AnimatedStat";
 import { AnimatedNumber } from "../../components/countup/AnimatedNumber";
 import {
@@ -179,7 +181,9 @@ const workflowSteps = [
 
 const LandingPage = () => {
   const navigate = useNavigate();
+  const { hash } = useLocation();
   const { theme, toggleTheme } = useTheme();
+  const shouldReduceMotion = usePrefersReducedMotion();
 
   const handleLoginClick = () => {
     navigate("/login");
@@ -192,9 +196,24 @@ const LandingPage = () => {
   const scrollToSection = (id) => {
     const element = document.getElementById(id);
     if (element) {
-      element.scrollIntoView({ behavior: "smooth" });
+      element.scrollIntoView({ behavior: shouldReduceMotion ? "auto" : "smooth" });
     }
   };
+
+  useEffect(() => {
+    if (!hash) return undefined;
+    const targetId = hash.slice(1);
+    if (!targetId) return undefined;
+
+    const frame = requestAnimationFrame(() => {
+      const element = document.getElementById(targetId);
+      if (element) {
+        element.scrollIntoView({ behavior: shouldReduceMotion ? "auto" : "smooth" });
+      }
+    });
+
+    return () => cancelAnimationFrame(frame);
+  }, [hash, shouldReduceMotion]);
 
   return (
     <PageWrapper>
@@ -377,65 +396,75 @@ const LandingPage = () => {
         </HeroSection>
 
         {/* TRUST / STATS SECTION */}
-        <ScrollReveal delay={0}>
-          <TrustSection aria-label="Platform highlights">
-            <Container>
-              <TrustGrid>
+        <TrustSection aria-label="Platform highlights">
+          <Container>
+            <TrustGrid>
+              <ScrollReveal delay={0} fullHeight>
                 <TrustCard>
                   <p className="trust-value"><AnimatedStat value={5000} suffix="+" /></p>
                   <p>Workers Managed</p>
                 </TrustCard>
+              </ScrollReveal>
+              <ScrollReveal delay={0.05} fullHeight>
                 <TrustCard>
                   <p className="trust-value"><AnimatedStat value={99.9} decimals={1} suffix="%" /></p>
                   <p>Attendance Accuracy</p>
                 </TrustCard>
+              </ScrollReveal>
+              <ScrollReveal delay={0.1} fullHeight>
                 <TrustCard>
                   <p className="trust-value"><AnimatedStat value={120} suffix="+" /></p>
                   <p>Active Project Sites</p>
                 </TrustCard>
+              </ScrollReveal>
+              <ScrollReveal delay={0.15} fullHeight>
                 <TrustCard>
                   <p className="trust-value"><AnimatedStat value={25000000} formatter={(val) => `₹${(val / 10000000).toFixed(1)}Cr+`} /></p>
                   <p>Payroll Processed</p>
                 </TrustCard>
-              </TrustGrid>
-            </Container>
-          </TrustSection>
-        </ScrollReveal>
+              </ScrollReveal>
+            </TrustGrid>
+          </Container>
+        </TrustSection>
 
         {/* FEATURES SECTION */}
-        <ScrollReveal delay={0.05}>
-          <FeaturesSection id="features">
-            <Container>
+        <FeaturesSection id="features">
+          <Container>
+            <ScrollReveal delay={0}>
               <SectionHeader>
                 <h2>Comprehensive SaaS Features</h2>
                 <p>Everything you need to eliminate paperwork, avoid wage disputes, and run site operations smoothly.</p>
               </SectionHeader>
+            </ScrollReveal>
 
-              <FeaturesGrid>
-                {features.map((item, idx) => (
-                  <FeatureCard key={idx}>
+            <FeaturesGrid>
+              {features.map((item, idx) => (
+                <ScrollReveal key={idx} delay={Math.min(idx * 0.04, 0.2)} fullHeight>
+                  <FeatureCard>
                     <FeatureIconBox aria-hidden="true">{item.icon}</FeatureIconBox>
                     <FeatureCardTitle>{item.title}</FeatureCardTitle>
                     <FeatureCardDesc>{item.desc}</FeatureCardDesc>
                   </FeatureCard>
-                ))}
-              </FeaturesGrid>
-            </Container>
-          </FeaturesSection>
-        </ScrollReveal>
+                </ScrollReveal>
+              ))}
+            </FeaturesGrid>
+          </Container>
+        </FeaturesSection>
 
         {/* MODULES SECTION */}
-        <ScrollReveal delay={0.05}>
-          <ModulesSection id="modules">
-            <Container>
+        <ModulesSection id="modules">
+          <Container>
+            <ScrollReveal delay={0}>
               <SectionHeader>
                 <h2>Core System Modules</h2>
                 <p>Built specifically around contractor workflow requirements and site management standards.</p>
               </SectionHeader>
+            </ScrollReveal>
 
-              <ModulesGrid>
-                {modules.map((item, idx) => (
-                  <ModuleCard key={idx}>
+            <ModulesGrid>
+              {modules.map((item, idx) => (
+                <ScrollReveal key={idx} delay={Math.min(idx * 0.04, 0.2)} fullHeight>
+                  <ModuleCard>
                     <div className="top">
                       <div className="module-icon" aria-hidden="true">{item.icon}</div>
                       <span className="tag">{item.tag}</span>
@@ -443,44 +472,48 @@ const LandingPage = () => {
                     <h3>{item.title}</h3>
                     <p>{item.desc}</p>
                   </ModuleCard>
-                ))}
-              </ModulesGrid>
-            </Container>
-          </ModulesSection>
-        </ScrollReveal>
+                </ScrollReveal>
+              ))}
+            </ModulesGrid>
+          </Container>
+        </ModulesSection>
 
         {/* WORKFLOW SECTION */}
-        <ScrollReveal delay={0.05}>
-          <WorkflowSection id="workflow">
-            <Container>
+        <WorkflowSection id="workflow">
+          <Container>
+            <ScrollReveal delay={0}>
               <SectionHeader>
                 <h2>Simple 4-Step Site Workflow</h2>
                 <p>Designed for rapid adoption by site managers with zero learning curve.</p>
               </SectionHeader>
+            </ScrollReveal>
 
-              <WorkflowGrid>
-                {workflowSteps.map((item, idx) => (
-                  <WorkflowStepCard key={idx}>
+            <WorkflowGrid>
+              {workflowSteps.map((item, idx) => (
+                <ScrollReveal key={idx} delay={Math.min(idx * 0.05, 0.2)} fullHeight>
+                  <WorkflowStepCard>
                     <div className="step-num" aria-hidden="true">{item.step}</div>
                     <h3>{item.title}</h3>
                     <p>{item.desc}</p>
                   </WorkflowStepCard>
-                ))}
-              </WorkflowGrid>
-            </Container>
-          </WorkflowSection>
-        </ScrollReveal>
+                </ScrollReveal>
+              ))}
+            </WorkflowGrid>
+          </Container>
+        </WorkflowSection>
 
         {/* WHY CHOOSE US / COMPARISON SECTION */}
-        <ScrollReveal delay={0.05}>
-          <ComparisonSection id="why-choose-us">
-            <Container>
+        <ComparisonSection id="why-choose-us">
+          <Container>
+            <ScrollReveal delay={0}>
               <SectionHeader>
                 <h2>Why Choose Contractor Worker Management?</h2>
                 <p>See how digital automation transforms traditional site operations into an efficient enterprise workflow.</p>
               </SectionHeader>
+            </ScrollReveal>
 
-              <ComparisonGrid>
+            <ComparisonGrid>
+              <ScrollReveal delay={0} fullHeight>
                 <ComparisonCard type="traditional">
                   <h3>
                     <FiXCircle color="#dc2626" aria-hidden="true" /> Traditional Manual Method
@@ -504,7 +537,9 @@ const LandingPage = () => {
                     </ComparisonItem>
                   </ComparisonList>
                 </ComparisonCard>
+              </ScrollReveal>
 
+              <ScrollReveal delay={0.05} fullHeight>
                 <ComparisonCard type="modern">
                   <h3>
                     <FiCheckCircle color="#16a34a" aria-hidden="true" /> Contractor Worker Management System
@@ -528,15 +563,15 @@ const LandingPage = () => {
                     </ComparisonItem>
                   </ComparisonList>
                 </ComparisonCard>
-              </ComparisonGrid>
-            </Container>
-          </ComparisonSection>
-        </ScrollReveal>
+              </ScrollReveal>
+            </ComparisonGrid>
+          </Container>
+        </ComparisonSection>
 
         {/* CALL TO ACTION */}
-        <ScrollReveal delay={0.05}>
-          <CTASection>
-            <Container>
+        <CTASection>
+          <Container>
+            <ScrollReveal delay={0}>
               <CTABox>
                 <h2>Ready to Digitize Your Workforce?</h2>
                 <p>Access your contractor admin portal to manage site workers, log daily attendance, and process payroll with complete accuracy.</p>
@@ -544,16 +579,15 @@ const LandingPage = () => {
                   Login to Dashboard <FiArrowRight size={18} aria-hidden="true" />
                 </PrimaryButton>
               </CTABox>
-            </Container>
-          </CTASection>
-        </ScrollReveal>
+            </ScrollReveal>
+          </Container>
+        </CTASection>
       </main>
 
       {/* FOOTER */}
-      <ScrollReveal delay={0}>
-        <Footer id="contact">
-          <Container>
-            <FooterGrid>
+      <Footer id="contact">
+        <Container>
+          <FooterGrid>
               <FooterCol>
                 <LogoGroup onClick={() => navigate("/")}>
                   <LogoIcon style={{ background: "#2563eb" }} aria-hidden="true">C</LogoIcon>
@@ -626,8 +660,7 @@ const LandingPage = () => {
               </div>
             </FooterBottom>
           </Container>
-        </Footer>
-      </ScrollReveal>
+      </Footer>
     </PageWrapper>
   );
 };
