@@ -12,7 +12,7 @@ import { useAuth } from "../context/AuthContext";
 const SubscriptionContext = createContext(null);
 
 export const SubscriptionProvider = ({ children }) => {
-  const { user, isAuthenticated, loading: authLoading } = useAuth();
+  const { user, isAuthenticated, loading: authLoading, clearLocalSession } = useAuth();
 
   const tenantId = user?.tenantId || user?.tenant || null;
   const isSuperAdmin = user?.role === "SUPER_ADMIN" || user?.role?.code === "SUPER_ADMIN";
@@ -56,9 +56,10 @@ export const SubscriptionProvider = ({ children }) => {
     } catch (err) {
       const status = err?.response?.status;
 
-      if (status === 401) {
+      if (status === 401 || err?._sessionExpiredHandled) {
         setError('Authentication expired. Please log in again.');
         setSubscription(null);
+        clearLocalSession();
       } else if (status === 403) {
         setError('You do not have permission to view subscription details.');
         setSubscription(null);
@@ -71,7 +72,7 @@ export const SubscriptionProvider = ({ children }) => {
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated, isSuperAdmin, tenantId, authLoading]);
+  }, [isAuthenticated, isSuperAdmin, tenantId, authLoading, clearLocalSession]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect

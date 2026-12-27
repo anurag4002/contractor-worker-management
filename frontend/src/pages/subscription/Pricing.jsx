@@ -1,16 +1,27 @@
-import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import { FiCheck, FiCreditCard, FiShield } from "react-icons/fi";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { FiAlertCircle, FiCheck, FiCreditCard, FiRefreshCw, FiShield } from "react-icons/fi";
 
-import subscriptionService from "../../services/subscription.service";
 import { useAuth } from "../../context/AuthContext";
-import { PLAN as FALLBACK_PLAN } from "../../constants/subscription";
+import { useSubscriptionPlans } from "../../hooks/useSubscriptionPlans";
+import {
+  BILLING_CYCLE,
+  getBillingCycleLabel,
+  getBillingCyclePeriod,
+} from "../../constants/subscription";
+import {
+  DEFAULT_PLAN_CODE,
+  calculatePricingMetrics,
+  formatCurrency,
+  getPriceForCycle,
+} from "../../utils/subscriptionPricing";
 
 import {
   PageWrapper,
   PageHeader,
   PageTitle,
   PageSubtitle,
+  PlanSelectorBar,
+  PlanSelectorOption,
   PricingCard,
   PlanBadge,
   PlanName,
@@ -21,12 +32,20 @@ import {
   PlanBillingOption,
   PlanBillingLabel,
   PlanBillingSave,
+  EffectiveMonthlyText,
   PlanFeatures,
   PlanFeature,
   PlanFeatureIcon,
   PlanFeatureText,
   SubscribeButton,
-  SubscribeButtonSecondary,
+  CycleUnavailableNotice,
+  PricingErrorCard,
+  ErrorTitle,
+  ErrorDescription,
+  RetryActions,
+  RetryButton,
+  SecondaryActionButton,
+  SkeletonBlock,
   GuaranteeText,
   GuaranteeIcon,
   TrustBadges,
@@ -35,135 +54,279 @@ import {
 
 const Pricing = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { isAuthenticated } = useAuth();
 
-  const [billingCycle, setBillingCycle] = useState("MONTHLY");
-  const [plans, setPlans] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const cycleParam = searchParams.get("billingCycle")?.toUpperCase();
+  const billingCycle =
+    cycleParam === BILLING_CYCLE.YEARLY
+      ? BILLING_CYCLE.YEARLY
+      : BILLING_CYCLE.MONTHLY;
 
-  useEffect(() => {
-    const fetchPlans = async () => {
-      try {
-        const data = await subscriptionService.getPlans();
-        if (data && data.length > 0) {
-          setPlans(data);
+  const requestedPlanCode = searchParams.get("plan")?.trim().toUpperCase() || "";
+
+  const {
+    plans,
+    plan,
+    loading,
+    error,
+    isEmpty,
+    isUnknownPlan,
+    isUnavailable,
+    retry,
+  } = useSubscriptionPlans({
+    preferredPlanCode: requestedPlanCode || DEFAULT_PLAN_CODE,
+    strictPlanCode: Boolean(requestedPlanCode),
+  });
+
+  const handleBillingCycleChange = (nextCycle) => {
+    setSearchParams(
+      (prev) => {
+        if (prev.get("billingCycle")?.toUpperCase() === nextCycle) {
+          return prev;
         }
-      } catch (err) {
-        console.error("Failed to fetch plans, using fallback.", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchPlans();
-  }, []);
+        const next = new URLSearchParams(prev);
+        next.set("billingCycle", nextCycle);
+        return next;
+      },
+      { replace: true }
+    );
+  };
 
-  const plan = plans[0] || null;
-  const monthlyPrice = plan?.monthlyPrice || FALLBACK_PLAN.monthlyPrice;
-  const annualPrice = plan?.yearlyPrice || FALLBACK_PLAN.yearlyPrice;
-  const planName = plan?.name || FALLBACK_PLAN.name;
-  const features = plan?.features?.length > 0 ? plan.features : FALLBACK_PLAN.features;
+  const handlePlanSelect = (code) => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (code && code !== DEFAULT_PLAN_CODE) {
+          next.set("plan", code);
+        } else {
+          next.delete("plan");
+        }
+        return next;
+      },
+      { replace: true }
+    );
+  };
 
-  const annualSaving = monthlyPrice * 12 - annualPrice;
+  const handleResetPlanFilter = () => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("plan");
+        return next;
+      },
+      { replace: true }
+    );
+  };
 
-  const handleStartTrial = (cycle) => {
+  const handleStartTrial = () => {
+    const selectedPrice = getPriceForCycle(plan, billingCycle);
+    if (!plan || selectedPrice === null) return;
+
     if (isAuthenticated) {
       navigate("/checkout", {
-        state: { billingCycle: cycle },
+        state: {
+          billingCycle,
+          planCode: plan.code,
+        },
       });
     } else {
-      navigate(`/register?billingCycle=${cycle}`);
+      const nextParams = new URLSearchParams();
+      nextParams.set("billingCycle", billingCycle);
+      if (plan.code && plan.code !== DEFAULT_PLAN_CODE) {
+        nextParams.set("plan", plan.code);
+      }
+      navigate(`/register?${nextParams.toString()}`);
     }
   };
 
   if (loading) {
     return (
-      <PageWrapper>
-        <div style={{ textAlign: "center", color: "var(--text-secondary)", padding: "3rem" }}>
-          Loading pricing...
-        </div>
+      <PageWrapper as="main">
+        <PageHeader>
+          <PageTitle>Simple, transparent pricing</PageTitle>
+          <PageSubtitle>
+            Everything you need to manage your workforce. No hidden fees.
+          </PageSubtitle>
+        </PageHeader>
+
+        <PricingCard role="status" aria-live="polite" aria-label="Loading pricing">
+          <SkeletonBlock $width="9rem" $height="1.6rem" $radius="999px" />
+          <SkeletonBlock $width="12rem" $height="2.75rem" />
+          <SkeletonBlock $width="14rem" $height="1rem" />
+          <SkeletonBlock $width="100%" $height="11rem" />
+          <SkeletonBlock $width="100%" $height="3rem" $radius="0.75rem" />
+        </PricingCard>
       </PageWrapper>
     );
   }
 
-  const currentPrice = billingCycle === "MONTHLY" ? monthlyPrice : annualPrice;
+  if (isUnavailable) {
+    const title = isUnknownPlan
+      ? "Requested plan not found"
+      : isEmpty
+        ? "No subscription plans available"
+        : "Pricing temporarily unavailable";
+
+    const description = isUnknownPlan
+      ? `The subscription plan "${requestedPlanCode}" is not currently available.`
+      : error
+        ? "We could not load live subscription pricing right now. Please try again."
+        : "Subscription plan pricing is currently unavailable. Please try again shortly.";
+
+    return (
+      <PageWrapper as="main">
+        <PageHeader>
+          <PageTitle>Simple, transparent pricing</PageTitle>
+          <PageSubtitle>
+            Everything you need to manage your workforce. No hidden fees.
+          </PageSubtitle>
+        </PageHeader>
+
+        <PricingErrorCard role="alert">
+          <FiAlertCircle size={36} color="var(--danger)" aria-hidden="true" />
+          <ErrorTitle>{title}</ErrorTitle>
+          <ErrorDescription>{description}</ErrorDescription>
+          <RetryActions>
+            <RetryButton type="button" onClick={retry}>
+              <FiRefreshCw aria-hidden="true" />
+              Retry
+            </RetryButton>
+            {isUnknownPlan && (
+              <SecondaryActionButton type="button" onClick={handleResetPlanFilter}>
+                View Standard Plan
+              </SecondaryActionButton>
+            )}
+          </RetryActions>
+        </PricingErrorCard>
+      </PageWrapper>
+    );
+  }
+
+  const currency = plan.currency;
+  const metrics = calculatePricingMetrics(plan.monthlyPrice, plan.yearlyPrice);
+  const currentPrice = getPriceForCycle(plan, billingCycle);
+  const periodLabel = getBillingCyclePeriod(billingCycle);
+  const shortPeriodLabel = billingCycle === BILLING_CYCLE.YEARLY ? "yr" : "mo";
+  const isCycleAvailable = currentPrice !== null;
+  const formattedPrice = isCycleAvailable ? formatCurrency(currentPrice, currency) : "Unavailable";
+
+  const ctaLabel = !isCycleAvailable
+    ? `${getBillingCycleLabel(billingCycle)} plan unavailable`
+    : isAuthenticated
+      ? `Subscribe ${getBillingCycleLabel(billingCycle)} — ${formattedPrice}/${shortPeriodLabel}`
+      : `Start 7-day free trial — ${formattedPrice}/${shortPeriodLabel}`;
 
   return (
-    <PageWrapper>
+    <PageWrapper as="main">
       <PageHeader>
         <PageTitle>Simple, transparent pricing</PageTitle>
         <PageSubtitle>
           Everything you need to manage your workforce. No hidden fees.
         </PageSubtitle>
 
-        <PlanBillingToggle>
+        {plans.length > 1 && (
+          <PlanSelectorBar role="group" aria-label="Available subscription plans">
+            {plans.map((item) => (
+              <PlanSelectorOption
+                key={item.id || item.code}
+                type="button"
+                $active={item.code === plan.code}
+                aria-pressed={item.code === plan.code}
+                onClick={() => handlePlanSelect(item.code)}
+              >
+                {item.name}
+              </PlanSelectorOption>
+            ))}
+          </PlanSelectorBar>
+        )}
+
+        <PlanBillingToggle role="group" aria-label="Billing cycle">
           <PlanBillingOption
-            active={billingCycle === "MONTHLY"}
-            onClick={() => setBillingCycle("MONTHLY")}
+            type="button"
+            $active={billingCycle === BILLING_CYCLE.MONTHLY}
+            aria-pressed={billingCycle === BILLING_CYCLE.MONTHLY}
+            onClick={() => handleBillingCycleChange(BILLING_CYCLE.MONTHLY)}
           >
-            <PlanBillingLabel active={billingCycle === "MONTHLY"}>
-              Monthly
-            </PlanBillingLabel>
+            <PlanBillingLabel>Monthly</PlanBillingLabel>
           </PlanBillingOption>
           <PlanBillingOption
-            active={billingCycle === "YEARLY"}
-            onClick={() => setBillingCycle("YEARLY")}
+            type="button"
+            $active={billingCycle === BILLING_CYCLE.YEARLY}
+            aria-pressed={billingCycle === BILLING_CYCLE.YEARLY}
+            onClick={() => handleBillingCycleChange(BILLING_CYCLE.YEARLY)}
           >
-            <PlanBillingLabel active={billingCycle === "YEARLY"}>
-              Annual
-            </PlanBillingLabel>
-            {billingCycle !== "YEARLY" && (
-              <PlanBillingSave>Save ₹{annualSaving.toLocaleString("en-IN")}</PlanBillingSave>
+            <PlanBillingLabel>Annual</PlanBillingLabel>
+            {billingCycle !== BILLING_CYCLE.YEARLY && metrics.hasSavings && (
+              <PlanBillingSave>
+                Save {formatCurrency(metrics.annualSavings, currency)}
+              </PlanBillingSave>
             )}
           </PlanBillingOption>
         </PlanBillingToggle>
       </PageHeader>
 
-      <PricingCard>
+      <PricingCard data-plan-code={plan.code} data-billing-cycle={billingCycle}>
         <PlanBadge>Most Popular</PlanBadge>
 
-        <PlanName>{planName}</PlanName>
+        <PlanName>{plan.name}</PlanName>
 
-        <PlanPrice>
-          <PlanPriceAmount>
-            ₹{currentPrice.toLocaleString("en-IN")}
-          </PlanPriceAmount>
-          <PlanPricePeriod>
-            /{billingCycle === "MONTHLY" ? "month" : "year"}
-          </PlanPricePeriod>
-        </PlanPrice>
-
-        {billingCycle === "YEARLY" && (
-          <PlanBillingSave style={{ marginBottom: "1.5rem" }}>
-            Save ₹{annualSaving.toLocaleString("en-IN")} per year
-          </PlanBillingSave>
+        {isCycleAvailable ? (
+          <PlanPrice>
+            <PlanPriceAmount>{formattedPrice}</PlanPriceAmount>
+            <PlanPricePeriod>/{periodLabel}</PlanPricePeriod>
+          </PlanPrice>
+        ) : (
+          <CycleUnavailableNotice role="alert">
+            <span>
+              {getBillingCycleLabel(billingCycle)} pricing is not configured for this plan.
+            </span>
+            <SecondaryActionButton type="button" onClick={retry}>
+              <FiRefreshCw aria-hidden="true" />
+              Refresh pricing
+            </SecondaryActionButton>
+          </CycleUnavailableNotice>
         )}
 
-        <PlanFeatures>
-          {features.map((feature) => (
-            <PlanFeature key={feature}>
-              <PlanFeatureIcon>
-                <FiCheck />
-              </PlanFeatureIcon>
-              <PlanFeatureText>{feature}</PlanFeatureText>
-            </PlanFeature>
-          ))}
-        </PlanFeatures>
+        {billingCycle === BILLING_CYCLE.YEARLY && isCycleAvailable && metrics.hasSavings && (
+          <>
+            <PlanBillingSave>
+              Save {formatCurrency(metrics.annualSavings, currency)} per year ({metrics.savingsPercentage}% off)
+            </PlanBillingSave>
+            {metrics.effectiveMonthlyCost !== null && (
+              <EffectiveMonthlyText>
+                Effective monthly cost: {formatCurrency(metrics.effectiveMonthlyCost, currency)}/month
+              </EffectiveMonthlyText>
+            )}
+          </>
+        )}
 
-        <SubscribeButton onClick={() => handleStartTrial("MONTHLY")} fullWidth>
-          <FiCreditCard />
-          {isAuthenticated
-            ? `Subscribe Monthly — ₹${monthlyPrice.toLocaleString("en-IN")}/mo`
-            : `Start 7-day free trial — ₹${monthlyPrice.toLocaleString("en-IN")}/mo`}
+        {plan.features.length > 0 && (
+          <PlanFeatures>
+            {plan.features.map((feature) => (
+              <PlanFeature key={feature}>
+                <PlanFeatureIcon>
+                  <FiCheck aria-hidden="true" />
+                </PlanFeatureIcon>
+                <PlanFeatureText>{feature}</PlanFeatureText>
+              </PlanFeature>
+            ))}
+          </PlanFeatures>
+        )}
+
+        <SubscribeButton
+          type="button"
+          onClick={handleStartTrial}
+          disabled={!isCycleAvailable}
+          $fullWidth
+        >
+          <FiCreditCard aria-hidden="true" />
+          {ctaLabel}
         </SubscribeButton>
-        <SubscribeButtonSecondary onClick={() => handleStartTrial("YEARLY")} fullWidth>
-          {isAuthenticated
-            ? `Subscribe Yearly — ₹${annualPrice.toLocaleString("en-IN")}/yr`
-            : `Start 7-day free trial — ₹${annualPrice.toLocaleString("en-IN")}/yr`}
-        </SubscribeButtonSecondary>
 
         <GuaranteeText>
           <GuaranteeIcon>
-            <FiShield />
+            <FiShield aria-hidden="true" />
           </GuaranteeIcon>
           7-day free trial · Cancel anytime · No hidden charges
         </GuaranteeText>
@@ -171,15 +334,15 @@ const Pricing = () => {
 
       <TrustBadges>
         <TrustBadge>
-          <FiShield />
+          <FiShield aria-hidden="true" />
           <span>Secure payments</span>
         </TrustBadge>
         <TrustBadge>
-          <FiCheck />
+          <FiCheck aria-hidden="true" />
           <span>7-day free trial</span>
         </TrustBadge>
         <TrustBadge>
-          <FiCreditCard />
+          <FiCreditCard aria-hidden="true" />
           <span>Cancel anytime</span>
         </TrustBadge>
       </TrustBadges>

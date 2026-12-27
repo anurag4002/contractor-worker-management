@@ -28,40 +28,78 @@ const getRazorpayInstance = () => {
   return razorpayInstance;
 };
 
-const AMOUNTS = {
-  MONTHLY: 2499,
-  YEARLY: 24999,
-};
+const SUPPORTED_CURRENCIES = new Set(['INR']);
 
 const DEFAULT_CURRENCY = 'INR';
+
+const roundCurrency = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
 
 class PaymentProvider {
   isConfigured() {
     return !!(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
   }
 
-  getAmount(billingCycle) {
-    if (!billingCycle) {
+  getAmount(billingCycle, options = {}) {
+    if (!billingCycle || typeof billingCycle !== 'string') {
       throw new ApiError(
         StatusCodes.BAD_REQUEST,
         'Billing cycle is required.'
       );
     }
 
-    const normalized = billingCycle.toUpperCase();
+    const normalized = billingCycle.trim().toUpperCase();
 
-    if (!Object.prototype.hasOwnProperty.call(AMOUNTS, normalized)) {
+    if (normalized !== 'MONTHLY' && normalized !== 'YEARLY') {
       throw new ApiError(
         StatusCodes.BAD_REQUEST,
         'Invalid billing cycle.'
       );
     }
 
-    return AMOUNTS[normalized];
+    const { plan = null, amount = null } = options || {};
+
+    let rawAmount = amount;
+    if (rawAmount === null || rawAmount === undefined) {
+      if (!plan || typeof plan !== 'object') {
+        throw new ApiError(
+          StatusCodes.BAD_REQUEST,
+          'Subscription plan pricing is required to determine payment amount.'
+        );
+      }
+      rawAmount = normalized === 'YEARLY' ? plan.pricing?.annual : plan.pricing?.monthly;
+    }
+
+    if (
+      typeof rawAmount !== 'number' ||
+      !Number.isFinite(rawAmount) ||
+      rawAmount <= 0
+    ) {
+      throw new ApiError(
+        StatusCodes.BAD_REQUEST,
+        'Subscription plan pricing is invalid or unavailable.'
+      );
+    }
+
+    return roundCurrency(rawAmount);
   }
 
-  getCurrency() {
-    return DEFAULT_CURRENCY;
+  getCurrency(currency = DEFAULT_CURRENCY) {
+    if (typeof currency !== 'string' || currency.trim() === '') {
+      throw new ApiError(
+        StatusCodes.BAD_REQUEST,
+        'Unsupported subscription plan currency.'
+      );
+    }
+
+    const normalized = currency.trim().toUpperCase();
+    if (!SUPPORTED_CURRENCIES.has(normalized)) {
+      throw new ApiError(
+        StatusCodes.BAD_REQUEST,
+        `Unsupported subscription plan currency: ${normalized}.`
+      );
+    }
+
+    return normalized;
   }
 
   getProvider() {
@@ -76,12 +114,35 @@ class PaymentProvider {
     return amountPaise / 100;
   }
 
-  async createPaymentOrder({ billingCycle, subscription, tenant, planCode = 'CONTRACTOR_PRO' }) {
+  async createPaymentOrder({
+    billingCycle,
+    subscription,
+    tenant,
+    planCode = 'CONTRACTOR_PRO',
+    plan = null,
+    amount = null,
+    currency = undefined,
+  }) {
     const razorpay = getRazorpayInstance();
 
-    const amount = this.getAmount(billingCycle);
-    const currency = this.getCurrency();
-    const amountInPaise = this.toPaise(amount);
+    const normalizedCycle =
+      typeof billingCycle === 'string' ? billingCycle.trim().toUpperCase() : '';
+    const resolvedAmount = this.getAmount(normalizedCycle, { plan, amount });
+    const resolvedCurrency = this.getCurrency(
+      currency !== undefined
+        ? currency
+        : plan?.currency !== undefined
+          ? plan.currency
+          : DEFAULT_CURRENCY
+    );
+    const amountInPaise = this.toPaise(resolvedAmount);
+
+    if (!Number.isInteger(amountInPaise) || amountInPaise <= 0) {
+      throw new ApiError(
+        StatusCodes.BAD_REQUEST,
+        'Payment amount must be greater than zero.'
+      );
+    }
 
     const receipt = `sub_${subscription}_${Date.now().toString(36)}`;
 
@@ -89,7 +150,7 @@ class PaymentProvider {
       subscription_id: String(subscription),
       tenant_id: String(tenant),
       plan_code: planCode,
-      billing_cycle: billingCycle.toUpperCase(),
+      billing_cycle: normalizedCycle,
     };
 
     if (!razorpay) {
@@ -97,16 +158,17 @@ class PaymentProvider {
 
       logger.warn('Razorpay not configured. Returning test order.', {
         orderId,
-        billingCycle,
-        amount,
+        billingCycle: normalizedCycle,
+        amount: resolvedAmount,
+        currency: resolvedCurrency,
       });
 
       return {
         orderId,
-        amount,
+        amount: resolvedAmount,
         amountInPaise,
-        currency,
-        billingCycle: billingCycle.toUpperCase(),
+        currency: resolvedCurrency,
+        billingCycle: normalizedCycle,
         provider: this.getProvider(),
         receipt,
         notes,
@@ -118,7 +180,7 @@ class PaymentProvider {
     try {
       const order = await razorpay.orders.create({
         amount: amountInPaise,
-        currency,
+        currency: resolvedCurrency,
         receipt,
         notes,
         payment_capture: 1,
@@ -126,18 +188,20 @@ class PaymentProvider {
 
       logger.info('Razorpay order created', {
         orderId: order.id,
-        billingCycle,
-        amount,
+        billingCycle: normalizedCycle,
+        amount: resolvedAmount,
+        amountInPaise,
+        currency: resolvedCurrency,
         subscription,
         tenant,
       });
 
       return {
         orderId: order.id,
-        amount,
+        amount: resolvedAmount,
         amountInPaise,
-        currency: order.currency,
-        billingCycle: billingCycle.toUpperCase(),
+        currency: order.currency || resolvedCurrency,
+        billingCycle: normalizedCycle,
         provider: this.getProvider(),
         receipt: order.receipt,
         notes,
@@ -147,8 +211,8 @@ class PaymentProvider {
     } catch (error) {
       logger.error('Razorpay order creation failed', {
         error: error.message,
-        billingCycle,
-        amount,
+        billingCycle: normalizedCycle,
+        amount: resolvedAmount,
       });
 
       throw new ApiError(

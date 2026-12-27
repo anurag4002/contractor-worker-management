@@ -16,8 +16,8 @@ export const SUBSCRIPTION_STATUS = {
 export const PLAN = {
   name: "Contractor Pro",
   code: "CONTRACTOR_PRO",
-  monthlyPrice: 2499,
-  yearlyPrice: 24999,
+  monthlyPrice: 2000,
+  yearlyPrice: 22999,
   currency: "INR",
   trialDays: 7,
   features: [
@@ -26,12 +26,34 @@ export const PLAN = {
     "Unlimited Admins",
     "Attendance",
     "Payroll",
+    "Reports",
     "Advanced Reports",
     "Priority Support",
   ],
 };
 
-export const formatPrice = (amount) => `₹${amount.toLocaleString("en-IN")}`;
+export const formatPrice = (amount, currency = "INR") => {
+  if (amount === null || amount === undefined || amount === "" || typeof amount === "boolean") {
+    return "—";
+  }
+  const num = Number(amount);
+  if (!Number.isFinite(num) || num < 0) {
+    return "—";
+  }
+  const hasDecimals = Math.round(num * 100) % 100 !== 0;
+  try {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: typeof currency === "string" && /^[A-Z]{3}$/.test(currency.trim().toUpperCase())
+        ? currency.trim().toUpperCase()
+        : "INR",
+      minimumFractionDigits: hasDecimals ? 2 : 0,
+      maximumFractionDigits: 2,
+    }).format(num);
+  } catch {
+    return `₹${num.toLocaleString("en-IN")}`;
+  }
+};
 
 export const getBillingCycleLabel = (cycle) => {
   return cycle === BILLING_CYCLE.YEARLY ? "Yearly" : "Monthly";

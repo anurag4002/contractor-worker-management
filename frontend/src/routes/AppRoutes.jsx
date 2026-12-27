@@ -142,10 +142,6 @@ const AppRoutes = () => {
 
           <Route path="/pricing" element={<Pricing />} />
 
-          <Route path="/onboarding/payment" element={<OnboardingPayment />} />
-
-          <Route path="/onboarding/success" element={<OnboardingSuccess />} />
-
           <Route path="/forgot-password" element={<ForgotPassword />} />
 
           <Route path="/reset-password" element={<ResetPassword />} />
@@ -156,6 +152,10 @@ const AppRoutes = () => {
 
           {/* Protected Routes */}
           <Route element={<ProtectedWorkspaceProviders />}>
+            <Route path="/onboarding/payment" element={<OnboardingPayment />} />
+
+            <Route path="/onboarding/success" element={<OnboardingSuccess />} />
+
             <Route element={<DashboardLayout />}>
               <Route
                 path="/dashboard"

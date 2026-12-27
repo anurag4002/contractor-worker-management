@@ -14,6 +14,7 @@ import {
 } from "react-icons/fi";
 
 import { useAuth } from "../../context/AuthContext";
+import { useSubscriptionPlans } from "../../hooks/useSubscriptionPlans";
 import { showSuccess, showError, showInfo } from "../../components/common/toast";
 import { hasTechnicalDetails, sanitizeFieldErrors } from "../../utils/errorMapper";
 import { usePrefersReducedMotion } from "../../hooks/useInViewObserver";
@@ -27,7 +28,12 @@ import {
   validateRegisterField,
 } from "../../validators/auth.validator";
 
-import { PLAN } from "../../constants/subscription";
+import { BILLING_CYCLE, getBillingCyclePeriod } from "../../constants/subscription";
+import {
+  DEFAULT_PLAN_CODE,
+  formatCurrency,
+  getPriceForCycle,
+} from "../../utils/subscriptionPricing";
 
 import {
   RegisterPage,
@@ -56,6 +62,9 @@ import {
   PlanBadge,
   PlanName,
   PlanPrice,
+  PlanPriceSkeleton,
+  PlanPriceUnavailable,
+  PlanRetryButton,
   TrialBadge,
   GoogleVerifiedBanner,
   GoogleBannerContent,
@@ -78,10 +87,26 @@ const Register = () => {
     pendingGoogleRegistration?.profile?.email
   );
 
-  const billingCycleParam = searchParams.get("billingCycle");
-  const billingCycle = billingCycleParam === "YEARLY" || billingCycleParam === "MONTHLY"
-    ? billingCycleParam
-    : "MONTHLY";
+  const billingCycleParam = searchParams.get("billingCycle")?.toUpperCase();
+  const billingCycle =
+    billingCycleParam === BILLING_CYCLE.YEARLY || billingCycleParam === BILLING_CYCLE.MONTHLY
+      ? billingCycleParam
+      : BILLING_CYCLE.MONTHLY;
+
+  const requestedPlanCode = searchParams.get("plan")?.trim().toUpperCase() || "";
+  const {
+    plan: publicPlan,
+    loading: planLoading,
+    isUnavailable: planUnavailable,
+    retry: retryPlans,
+  } = useSubscriptionPlans({
+    preferredPlanCode: requestedPlanCode || DEFAULT_PLAN_CODE,
+    strictPlanCode: Boolean(requestedPlanCode),
+  });
+
+  const selectedPlanPrice = getPriceForCycle(publicPlan, billingCycle);
+  const selectedPlanName = publicPlan?.name || "Contractor Pro";
+  const selectedPlanCurrency = publicPlan?.currency || "INR";
 
   const shouldReduceMotion = usePrefersReducedMotion();
   const [loading, setLoading] = useState(false);
@@ -404,17 +429,30 @@ const Register = () => {
             <CardHeader>
               <CardTitle>Create Your Contractor Account</CardTitle>
               <CardSubtitle>
-                Start your 7-day free trial of Contractor Pro.
+                Start your 7-day free trial of {selectedPlanName}.
               </CardSubtitle>
             </CardHeader>
 
-            <PlanBadge>
-              <PlanName>{PLAN.name}</PlanName>
-              <PlanPrice>
-                {billingCycle === "MONTHLY"
-                  ? `₹${PLAN.monthlyPrice.toLocaleString("en-IN")}/month`
-                  : `₹${PLAN.yearlyPrice.toLocaleString("en-IN")}/year`}
-              </PlanPrice>
+            <PlanBadge data-testid="register-plan-badge">
+              <PlanName>{selectedPlanName}</PlanName>
+              {planLoading ? (
+                <PlanPriceSkeleton
+                  role="status"
+                  aria-label="Loading subscription pricing"
+                />
+              ) : planUnavailable || selectedPlanPrice === null ? (
+                <PlanPriceUnavailable>
+                  <span>Pricing unavailable</span>
+                  <PlanRetryButton type="button" onClick={retryPlans}>
+                    Retry
+                  </PlanRetryButton>
+                </PlanPriceUnavailable>
+              ) : (
+                <PlanPrice>
+                  {formatCurrency(selectedPlanPrice, selectedPlanCurrency)}/
+                  {getBillingCyclePeriod(billingCycle)}
+                </PlanPrice>
+              )}
               <TrialBadge>7-Day Free Trial</TrialBadge>
             </PlanBadge>
 

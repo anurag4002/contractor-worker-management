@@ -24,19 +24,38 @@ import SUBSCRIPTION_MESSAGES from '../common/constants/subscription.messages.js'
 
 class SubscriptionPaymentService {
   async createPaymentOrder(tenantId, billingCycle, user) {
+    if (!billingCycle || typeof billingCycle !== 'string') {
+      throw new ApiError(
+        StatusCodes.BAD_REQUEST,
+        'Billing cycle is required.'
+      );
+    }
+
+    const normalizedCycle = billingCycle.trim().toUpperCase();
+    if (normalizedCycle !== 'MONTHLY' && normalizedCycle !== 'YEARLY') {
+      throw new ApiError(
+        StatusCodes.BAD_REQUEST,
+        'Invalid billing cycle.'
+      );
+    }
+
     let subscription = await subscriptionRepository.findByTenant(tenantId);
+    let plan;
 
     if (!subscription) {
-      const plan = await subscriptionPlanRepository.findByCode('CONTRACTOR_PRO');
+      plan = await subscriptionPlanRepository.findByCode('CONTRACTOR_PRO');
 
-      if (!plan || plan.status !== 'ACTIVE') {
+      if (!plan || plan.status !== 'ACTIVE' || plan.isDeleted) {
         throw new ApiError(
           StatusCodes.NOT_FOUND,
           SUBSCRIPTION_MESSAGES.PLAN_NOT_FOUND
         );
       }
 
-      const normalizedCycle = billingCycle?.toUpperCase() === 'YEARLY' ? 'YEARLY' : 'MONTHLY';
+      // Validate authoritative plan pricing and currency before creating a trial record
+      paymentProvider.getAmount(normalizedCycle, { plan });
+      paymentProvider.getCurrency(plan.currency);
+
       const now = new Date();
 
       subscription = await subscriptionRepository.create({
@@ -50,22 +69,30 @@ class SubscriptionPaymentService {
         trialEndDate: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
         autoRenew: false,
       });
+    } else {
+      const planId = subscription.plan?._id || subscription.plan;
+      plan = planId ? await subscriptionPlanRepository.findById(planId) : null;
+
+      if (!plan || plan.status !== 'ACTIVE' || plan.isDeleted) {
+        throw new ApiError(
+          StatusCodes.NOT_FOUND,
+          SUBSCRIPTION_MESSAGES.PLAN_NOT_FOUND
+        );
+      }
     }
 
-    const plan = await subscriptionPlanRepository.findById(subscription.plan);
-
-    if (!plan || plan.status !== 'ACTIVE') {
-      throw new ApiError(
-        StatusCodes.NOT_FOUND,
-        SUBSCRIPTION_MESSAGES.PLAN_NOT_FOUND
-      );
-    }
+    const pricingField = normalizedCycle === 'YEARLY' ? 'annual' : 'monthly';
+    const authoritativeAmount = plan.pricing?.[pricingField];
+    const authoritativeCurrency = plan.currency;
 
     const order = await paymentProvider.createPaymentOrder({
-      billingCycle,
+      billingCycle: normalizedCycle,
       subscription: subscription._id,
       tenant: tenantId,
       planCode: plan.code,
+      plan,
+      amount: authoritativeAmount,
+      currency: authoritativeCurrency,
     });
 
     const payment = await subscriptionPaymentRepository.create({
@@ -75,10 +102,10 @@ class SubscriptionPaymentService {
       providerOrderId: order.orderId,
       amount: order.amount,
       currency: order.currency,
-      billingCycle: billingCycle.toUpperCase(),
+      billingCycle: normalizedCycle,
       status: 'PENDING',
       metadata: {
-        planId: subscription.plan,
+        planId: plan._id || subscription.plan,
         planCode: plan.code,
         userName: user?.email || null,
       },
@@ -89,8 +116,9 @@ class SubscriptionPaymentService {
       paymentId: payment._id,
       orderId: payment.providerOrderId,
       tenantId,
-      billingCycle,
+      billingCycle: normalizedCycle,
       amount: payment.amount,
+      currency: payment.currency,
     });
 
     return payment;
@@ -134,6 +162,17 @@ class SubscriptionPaymentService {
       throw new ApiError(
         StatusCodes.BAD_REQUEST,
         'Payment amount mismatch.'
+      );
+    }
+
+    if (
+      currency &&
+      existingPayment.currency &&
+      currency.trim().toUpperCase() !== existingPayment.currency.toUpperCase()
+    ) {
+      throw new ApiError(
+        StatusCodes.BAD_REQUEST,
+        'Payment currency mismatch.'
       );
     }
 
