@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   FiUser,
@@ -15,13 +15,16 @@ import {
 
 import { useAuth } from "../../context/AuthContext";
 import { showSuccess, showError, showInfo } from "../../components/common/toast";
-import { hasTechnicalDetails } from "../../utils/errorMapper";
+import { hasTechnicalDetails, sanitizeFieldErrors } from "../../utils/errorMapper";
+import { usePrefersReducedMotion } from "../../hooks/useInViewObserver";
 import FormError from "../../components/ui/FormError";
 
 import RegisterIntro from "./RegisterIntro";
 
 import {
-  validateEmail,
+  REGISTER_VALIDATED_FIELDS,
+  validateRegister,
+  validateRegisterField,
 } from "../../validators/auth.validator";
 
 import { PLAN } from "../../constants/subscription";
@@ -80,8 +83,11 @@ const Register = () => {
     ? billingCycleParam
     : "MONTHLY";
 
+  const shouldReduceMotion = usePrefersReducedMotion();
   const [loading, setLoading] = useState(false);
   const submitLockRef = useRef(false);
+  const formRef = useRef(null);
+  const hasSubmittedRef = useRef(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [formData, setFormData] = useState(() => ({
@@ -103,19 +109,74 @@ const Register = () => {
     pincode: "",
   }));
   const [fieldErrors, setFieldErrors] = useState({});
+  const [serverFieldErrors, setServerFieldErrors] = useState({});
+  const [focusRequest, setFocusRequest] = useState(null);
+
+  useEffect(() => {
+    if (!focusRequest?.field || !formRef.current) return;
+
+    const targetEl = formRef.current.querySelector(`[name="${focusRequest.field}"]`);
+    if (!targetEl) return;
+
+    targetEl.focus({ preventScroll: true });
+    if (typeof targetEl.scrollIntoView === "function") {
+      targetEl.scrollIntoView({
+        behavior: shouldReduceMotion ? "auto" : "smooth",
+        block: "center",
+      });
+    }
+  }, [focusRequest, shouldReduceMotion]);
 
   const handleChange = ({ target }) => {
-    if (isGoogleRegistration && target.name === "email") {
+    const { name, value } = target;
+    if (isGoogleRegistration && name === "email") {
       return;
     }
 
-    setFormData((prev) => ({
-      ...prev,
-      [target.name]: target.value,
-    }));
-    setFieldErrors((prev) => {
+    const nextFormData = {
+      ...formData,
+      [name]: value,
+    };
+
+    setFormData(nextFormData);
+
+    setServerFieldErrors((prev) => {
+      if (!prev[name]) return prev;
       const next = { ...prev };
-      delete next[target.name];
+      delete next[name];
+      return next;
+    });
+
+    setFieldErrors((prev) => {
+      const shouldValidateField = hasSubmittedRef.current || Boolean(prev[name]);
+      const shouldSyncConfirm =
+        name === "password" &&
+        (Boolean(prev.confirmPassword) ||
+          (hasSubmittedRef.current && Boolean(nextFormData.confirmPassword)));
+
+      if (!shouldValidateField && !shouldSyncConfirm) {
+        return prev;
+      }
+
+      const next = { ...prev };
+      if (shouldValidateField) {
+        const message = validateRegisterField(name, nextFormData);
+        if (message) {
+          next[name] = message;
+        } else {
+          delete next[name];
+        }
+      }
+
+      if (shouldSyncConfirm) {
+        const confirmMessage = validateRegisterField("confirmPassword", nextFormData);
+        if (confirmMessage) {
+          next.confirmPassword = confirmMessage;
+        } else {
+          delete next.confirmPassword;
+        }
+      }
+
       return next;
     });
   };
@@ -133,45 +194,35 @@ const Register = () => {
       delete next.email;
       return next;
     });
+    setServerFieldErrors((prev) => {
+      const next = { ...prev };
+      delete next.fullName;
+      delete next.email;
+      return next;
+    });
     showInfo("Google account cleared. You can register with another account.");
   };
 
   const validateForm = () => {
-    const errors = {};
-
-    if (!formData.fullName.trim() || formData.fullName.trim().length < 2) {
-      errors.fullName = "Full name is required (min 2 characters).";
-    }
-
-    const emailError = validateEmail(formData.email);
-    if (emailError) errors.email = emailError;
-
-    if (!/^[6-9]\d{9}$/.test(formData.mobileNumber)) {
-      errors.mobileNumber = "Please enter a valid 10-digit Indian mobile number.";
-    }
-
-    if (formData.username && !/^[a-zA-Z0-9._]{3,30}$/.test(formData.username)) {
-      errors.username = "Username can only contain letters, numbers, dots and underscores (3-30 characters).";
-    }
-
-    if (!formData.password || formData.password.length < 8) {
-      errors.password = "Password must be at least 8 characters.";
-    }
-
-    if (formData.password !== formData.confirmPassword) {
-      errors.confirmPassword = "Passwords do not match.";
-    }
-
-    if (formData.companyName.trim().length < 2) {
-      errors.companyName = "Company name must contain at least 2 characters.";
-    }
-
-    if (formData.pincode && !/^\d{6}$/.test(formData.pincode)) {
-      errors.pincode = "Pincode must be a 6-digit number.";
-    }
+    hasSubmittedRef.current = true;
+    const errors = validateRegister(formData);
 
     setFieldErrors(errors);
-    return Object.keys(errors).length === 0;
+    setServerFieldErrors({});
+
+    const firstInvalidField = REGISTER_VALIDATED_FIELDS.find((name) =>
+      Boolean(errors[name])
+    );
+
+    if (firstInvalidField) {
+      setFocusRequest((prev) => ({
+        field: firstInvalidField,
+        nonce: (prev?.nonce || 0) + 1,
+      }));
+      return false;
+    }
+
+    return true;
   };
 
   const handleSubmit = async (e) => {
@@ -255,13 +306,13 @@ const Register = () => {
             "This Google account is already linked to another account.";
         } else if (lower.includes("mobile")) {
           conflictMessage = "This mobile number is already registered.";
-          setFieldErrors((prev) => ({ ...prev, mobileNumber: conflictMessage }));
+          setServerFieldErrors((prev) => ({ ...prev, mobileNumber: conflictMessage }));
         } else if (lower.includes("username")) {
           conflictMessage = "This username is already taken.";
-          setFieldErrors((prev) => ({ ...prev, username: conflictMessage }));
+          setServerFieldErrors((prev) => ({ ...prev, username: conflictMessage }));
         } else if (lower.includes("email")) {
           conflictMessage = "An account with this email is already registered.";
-          setFieldErrors((prev) => ({ ...prev, email: conflictMessage }));
+          setServerFieldErrors((prev) => ({ ...prev, email: conflictMessage }));
         } else if (serverMessage && !hasTechnicalDetails(serverMessage)) {
           conflictMessage = serverMessage;
         }
@@ -283,10 +334,12 @@ const Register = () => {
       if (
         serverFieldErrors &&
         typeof serverFieldErrors === "object" &&
+        !Array.isArray(serverFieldErrors) &&
         Object.keys(serverFieldErrors).length > 0
       ) {
-        setFieldErrors((prev) => ({ ...prev, ...serverFieldErrors }));
-        const messages = Object.values(serverFieldErrors).filter(Boolean);
+        const safeServerErrors = sanitizeFieldErrors(serverFieldErrors);
+        setServerFieldErrors((prev) => ({ ...prev, ...safeServerErrors }));
+        const messages = Object.values(safeServerErrors).filter(Boolean);
         if (messages.length === 1) {
           showError(messages[0]);
         } else if (messages.length > 1) {
@@ -306,6 +359,38 @@ const Register = () => {
   const currentYear = new Date().getFullYear();
 
   const togglePassword = (setter) => () => setter((prev) => !prev);
+
+  const getFieldErrorProps = (name, extraDescribedBy = null) => {
+    const clientMsg = fieldErrors[name];
+    const serverMsg = serverFieldErrors[name];
+    const message = clientMsg || serverMsg || "";
+    const errorId = `register-${name}-error`;
+    const describedBy =
+      [extraDescribedBy, message ? errorId : null].filter(Boolean).join(" ") ||
+      undefined;
+
+    return {
+      message,
+      trusted: Boolean(clientMsg),
+      errorId,
+      inputAriaProps: {
+        "aria-invalid": Boolean(message),
+        "aria-describedby": describedBy,
+      },
+    };
+  };
+
+  const companyNameError = getFieldErrorProps("companyName");
+  const fullNameError = getFieldErrorProps("fullName");
+  const emailError = getFieldErrorProps(
+    "email",
+    isGoogleRegistration ? "register-email-helper" : null
+  );
+  const mobileNumberError = getFieldErrorProps("mobileNumber");
+  const usernameError = getFieldErrorProps("username");
+  const passwordError = getFieldErrorProps("password");
+  const confirmPasswordError = getFieldErrorProps("confirmPassword");
+  const pincodeError = getFieldErrorProps("pincode");
 
   return (
     <RegisterPage as="main">
@@ -350,7 +435,7 @@ const Register = () => {
               </GoogleVerifiedBanner>
             )}
 
-            <RegisterForm onSubmit={handleSubmit}>
+            <RegisterForm ref={formRef} onSubmit={handleSubmit} noValidate>
               <InputGroup>
                 <FieldLabel htmlFor="register-companyName" $required>
                   Company / Contractor Name
@@ -366,20 +451,16 @@ const Register = () => {
                     placeholder="Enter company name"
                     value={formData.companyName}
                     onChange={handleChange}
-                    aria-invalid={Boolean(fieldErrors.companyName)}
-                    aria-describedby={
-                      fieldErrors.companyName
-                        ? "register-companyName-error"
-                        : undefined
-                    }
+                    {...companyNameError.inputAriaProps}
                     required
                     disabled={loading}
                   />
                 </InputWrapper>
-                {fieldErrors.companyName && (
+                {companyNameError.message && (
                   <FormError
-                    id="register-companyName-error"
-                    error={fieldErrors.companyName}
+                    id={companyNameError.errorId}
+                    error={companyNameError.message}
+                    trusted={companyNameError.trusted}
                   />
                 )}
               </InputGroup>
@@ -400,20 +481,16 @@ const Register = () => {
                     autoComplete="name"
                     value={formData.fullName}
                     onChange={handleChange}
-                    aria-invalid={Boolean(fieldErrors.fullName)}
-                    aria-describedby={
-                      fieldErrors.fullName
-                        ? "register-fullName-error"
-                        : undefined
-                    }
+                    {...fullNameError.inputAriaProps}
                     required
                     disabled={loading}
                   />
                 </InputWrapper>
-                {fieldErrors.fullName && (
+                {fullNameError.message && (
                   <FormError
-                    id="register-fullName-error"
-                    error={fieldErrors.fullName}
+                    id={fullNameError.errorId}
+                    error={fullNameError.message}
+                    trusted={fullNameError.trusted}
                   />
                 )}
               </InputGroup>
@@ -434,25 +511,18 @@ const Register = () => {
                     autoComplete="email"
                     value={formData.email}
                     onChange={handleChange}
-                    aria-invalid={Boolean(fieldErrors.email)}
-                    aria-describedby={
-                      [
-                        isGoogleRegistration ? "register-email-helper" : null,
-                        fieldErrors.email ? "register-email-error" : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" ") || undefined
-                    }
+                    {...emailError.inputAriaProps}
                     required
                     readOnly={isGoogleRegistration}
                     aria-readonly={isGoogleRegistration}
                     disabled={loading}
                   />
                 </InputWrapper>
-                {fieldErrors.email && (
+                {emailError.message && (
                   <FormError
-                    id="register-email-error"
-                    error={fieldErrors.email}
+                    id={emailError.errorId}
+                    error={emailError.message}
+                    trusted={emailError.trusted}
                   />
                 )}
                 {isGoogleRegistration && (
@@ -478,20 +548,16 @@ const Register = () => {
                     autoComplete="tel"
                     value={formData.mobileNumber}
                     onChange={handleChange}
-                    aria-invalid={Boolean(fieldErrors.mobileNumber)}
-                    aria-describedby={
-                      fieldErrors.mobileNumber
-                        ? "register-mobileNumber-error"
-                        : undefined
-                    }
+                    {...mobileNumberError.inputAriaProps}
                     required
                     disabled={loading}
                   />
                 </InputWrapper>
-                {fieldErrors.mobileNumber && (
+                {mobileNumberError.message && (
                   <FormError
-                    id="register-mobileNumber-error"
-                    error={fieldErrors.mobileNumber}
+                    id={mobileNumberError.errorId}
+                    error={mobileNumberError.message}
+                    trusted={mobileNumberError.trusted}
                   />
                 )}
               </InputGroup>
@@ -512,19 +578,15 @@ const Register = () => {
                     autoComplete="username"
                     value={formData.username}
                     onChange={handleChange}
-                    aria-invalid={Boolean(fieldErrors.username)}
-                    aria-describedby={
-                      fieldErrors.username
-                        ? "register-username-error"
-                        : undefined
-                    }
+                    {...usernameError.inputAriaProps}
                     disabled={loading}
                   />
                 </InputWrapper>
-                {fieldErrors.username && (
+                {usernameError.message && (
                   <FormError
-                    id="register-username-error"
-                    error={fieldErrors.username}
+                    id={usernameError.errorId}
+                    error={usernameError.message}
+                    trusted={usernameError.trusted}
                   />
                 )}
               </InputGroup>
@@ -545,12 +607,7 @@ const Register = () => {
                     autoComplete="new-password"
                     value={formData.password}
                     onChange={handleChange}
-                    aria-invalid={Boolean(fieldErrors.password)}
-                    aria-describedby={
-                      fieldErrors.password
-                        ? "register-password-error"
-                        : undefined
-                    }
+                    {...passwordError.inputAriaProps}
                     required
                     disabled={loading}
                   />
@@ -564,10 +621,11 @@ const Register = () => {
                     {showPassword ? <FiEyeOff /> : <FiEye />}
                   </PasswordToggle>
                 </InputWrapper>
-                {fieldErrors.password && (
+                {passwordError.message && (
                   <FormError
-                    id="register-password-error"
-                    error={fieldErrors.password}
+                    id={passwordError.errorId}
+                    error={passwordError.message}
+                    trusted={passwordError.trusted}
                   />
                 )}
               </InputGroup>
@@ -588,12 +646,7 @@ const Register = () => {
                     autoComplete="new-password"
                     value={formData.confirmPassword}
                     onChange={handleChange}
-                    aria-invalid={Boolean(fieldErrors.confirmPassword)}
-                    aria-describedby={
-                      fieldErrors.confirmPassword
-                        ? "register-confirmPassword-error"
-                        : undefined
-                    }
+                    {...confirmPasswordError.inputAriaProps}
                     required
                     disabled={loading}
                   />
@@ -609,10 +662,11 @@ const Register = () => {
                     {showConfirmPassword ? <FiEyeOff /> : <FiEye />}
                   </PasswordToggle>
                 </InputWrapper>
-                {fieldErrors.confirmPassword && (
+                {confirmPasswordError.message && (
                   <FormError
-                    id="register-confirmPassword-error"
-                    error={fieldErrors.confirmPassword}
+                    id={confirmPasswordError.errorId}
+                    error={confirmPasswordError.message}
+                    trusted={confirmPasswordError.trusted}
                   />
                 )}
               </InputGroup>
@@ -673,18 +727,14 @@ const Register = () => {
                     placeholder="Pincode"
                     value={formData.pincode}
                     onChange={handleChange}
-                    aria-invalid={Boolean(fieldErrors.pincode)}
-                    aria-describedby={
-                      fieldErrors.pincode
-                        ? "register-pincode-error"
-                        : undefined
-                    }
+                    {...pincodeError.inputAriaProps}
                     disabled={loading}
                   />
-                  {fieldErrors.pincode && (
+                  {pincodeError.message && (
                     <FormError
-                      id="register-pincode-error"
-                      error={fieldErrors.pincode}
+                      id={pincodeError.errorId}
+                      error={pincodeError.message}
+                      trusted={pincodeError.trusted}
                     />
                   )}
                 </InputGroup>
