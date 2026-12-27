@@ -366,13 +366,22 @@ const Register = () => {
                     placeholder="Enter company name"
                     value={formData.companyName}
                     onChange={handleChange}
+                    aria-invalid={Boolean(fieldErrors.companyName)}
+                    aria-describedby={
+                      fieldErrors.companyName
+                        ? "register-companyName-error"
+                        : undefined
+                    }
                     required
                     disabled={loading}
                   />
-                  {fieldErrors.companyName && (
-                    <FormError error={fieldErrors.companyName} />
-                  )}
                 </InputWrapper>
+                {fieldErrors.companyName && (
+                  <FormError
+                    id="register-companyName-error"
+                    error={fieldErrors.companyName}
+                  />
+                )}
               </InputGroup>
 
               <InputGroup>
@@ -391,13 +400,22 @@ const Register = () => {
                     autoComplete="name"
                     value={formData.fullName}
                     onChange={handleChange}
+                    aria-invalid={Boolean(fieldErrors.fullName)}
+                    aria-describedby={
+                      fieldErrors.fullName
+                        ? "register-fullName-error"
+                        : undefined
+                    }
                     required
                     disabled={loading}
                   />
-                  {fieldErrors.fullName && (
-                    <FormError error={fieldErrors.fullName} />
-                  )}
                 </InputWrapper>
+                {fieldErrors.fullName && (
+                  <FormError
+                    id="register-fullName-error"
+                    error={fieldErrors.fullName}
+                  />
+                )}
               </InputGroup>
 
               <InputGroup>
@@ -416,17 +434,29 @@ const Register = () => {
                     autoComplete="email"
                     value={formData.email}
                     onChange={handleChange}
+                    aria-invalid={Boolean(fieldErrors.email)}
+                    aria-describedby={
+                      [
+                        isGoogleRegistration ? "register-email-helper" : null,
+                        fieldErrors.email ? "register-email-error" : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" ") || undefined
+                    }
                     required
                     readOnly={isGoogleRegistration}
                     aria-readonly={isGoogleRegistration}
                     disabled={loading}
                   />
-                  {fieldErrors.email && (
-                    <FormError error={fieldErrors.email} />
-                  )}
                 </InputWrapper>
+                {fieldErrors.email && (
+                  <FormError
+                    id="register-email-error"
+                    error={fieldErrors.email}
+                  />
+                )}
                 {isGoogleRegistration && (
-                  <FieldHelperText>
+                  <FieldHelperText id="register-email-helper">
                     Verified via Google and cannot be changed.
                   </FieldHelperText>
                 )}
@@ -448,13 +478,22 @@ const Register = () => {
                     autoComplete="tel"
                     value={formData.mobileNumber}
                     onChange={handleChange}
+                    aria-invalid={Boolean(fieldErrors.mobileNumber)}
+                    aria-describedby={
+                      fieldErrors.mobileNumber
+                        ? "register-mobileNumber-error"
+                        : undefined
+                    }
                     required
                     disabled={loading}
                   />
-                  {fieldErrors.mobileNumber && (
-                    <FormError error={fieldErrors.mobileNumber} />
-                  )}
                 </InputWrapper>
+                {fieldErrors.mobileNumber && (
+                  <FormError
+                    id="register-mobileNumber-error"
+                    error={fieldErrors.mobileNumber}
+                  />
+                )}
               </InputGroup>
 
               <InputGroup>
@@ -473,12 +512,21 @@ const Register = () => {
                     autoComplete="username"
                     value={formData.username}
                     onChange={handleChange}
+                    aria-invalid={Boolean(fieldErrors.username)}
+                    aria-describedby={
+                      fieldErrors.username
+                        ? "register-username-error"
+                        : undefined
+                    }
                     disabled={loading}
                   />
-                  {fieldErrors.username && (
-                    <FormError error={fieldErrors.username} />
-                  )}
                 </InputWrapper>
+                {fieldErrors.username && (
+                  <FormError
+                    id="register-username-error"
+                    error={fieldErrors.username}
+                  />
+                )}
               </InputGroup>
 
               <InputGroup>
@@ -497,12 +545,15 @@ const Register = () => {
                     autoComplete="new-password"
                     value={formData.password}
                     onChange={handleChange}
+                    aria-invalid={Boolean(fieldErrors.password)}
+                    aria-describedby={
+                      fieldErrors.password
+                        ? "register-password-error"
+                        : undefined
+                    }
                     required
                     disabled={loading}
                   />
-                  {fieldErrors.password && (
-                    <FormError error={fieldErrors.password} />
-                  )}
                   <PasswordToggle
                     type="button"
                     onClick={togglePassword(setShowPassword)}
@@ -513,6 +564,12 @@ const Register = () => {
                     {showPassword ? <FiEyeOff /> : <FiEye />}
                   </PasswordToggle>
                 </InputWrapper>
+                {fieldErrors.password && (
+                  <FormError
+                    id="register-password-error"
+                    error={fieldErrors.password}
+                  />
+                )}
               </InputGroup>
 
               <InputGroup>
@@ -531,6 +588,12 @@ const Register = () => {
                     autoComplete="new-password"
                     value={formData.confirmPassword}
                     onChange={handleChange}
+                    aria-invalid={Boolean(fieldErrors.confirmPassword)}
+                    aria-describedby={
+                      fieldErrors.confirmPassword
+                        ? "register-confirmPassword-error"
+                        : undefined
+                    }
                     required
                     disabled={loading}
                   />
@@ -547,7 +610,10 @@ const Register = () => {
                   </PasswordToggle>
                 </InputWrapper>
                 {fieldErrors.confirmPassword && (
-                  <FormError error={fieldErrors.confirmPassword} />
+                  <FormError
+                    id="register-confirmPassword-error"
+                    error={fieldErrors.confirmPassword}
+                  />
                 )}
               </InputGroup>
 
@@ -607,10 +673,19 @@ const Register = () => {
                     placeholder="Pincode"
                     value={formData.pincode}
                     onChange={handleChange}
+                    aria-invalid={Boolean(fieldErrors.pincode)}
+                    aria-describedby={
+                      fieldErrors.pincode
+                        ? "register-pincode-error"
+                        : undefined
+                    }
                     disabled={loading}
                   />
                   {fieldErrors.pincode && (
-                    <FormError error={fieldErrors.pincode} />
+                    <FormError
+                      id="register-pincode-error"
+                      error={fieldErrors.pincode}
+                    />
                   )}
                 </InputGroup>
               </AddressFieldsGrid>

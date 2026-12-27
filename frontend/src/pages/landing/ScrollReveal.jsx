@@ -3,8 +3,18 @@ import {
   usePrefersReducedMotion,
 } from "../../hooks/useInViewObserver";
 
-export const ScrollReveal = ({ children, delay = 0 }) => {
-  const [ref, isInView] = useInViewObserver({ threshold: 0.12, once: true });
+export const ScrollReveal = ({
+  children,
+  delay = 0,
+  threshold = 0.01,
+  rootMargin = "0px 0px 40px 0px",
+  fullHeight = false,
+}) => {
+  const [ref, isInView] = useInViewObserver({
+    threshold,
+    rootMargin,
+    once: true,
+  });
   const shouldReduceMotion = usePrefersReducedMotion();
   const visible = isInView || shouldReduceMotion;
 
@@ -12,6 +22,7 @@ export const ScrollReveal = ({ children, delay = 0 }) => {
     <div
       ref={ref}
       style={{
+        height: fullHeight ? "100%" : undefined,
         opacity: visible ? 1 : 0,
         transform: visible ? "translateY(0)" : "translateY(24px)",
         transition: shouldReduceMotion

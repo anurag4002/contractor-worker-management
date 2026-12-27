@@ -550,7 +550,9 @@ export const RegisterForm = styled.form`
 
 export const InputGroup = styled.div`
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.45rem;
+  min-width: 0;
 `;
 
 export const AddressFieldsGrid = styled.div`
@@ -584,6 +586,8 @@ export const InputWrapper = styled.div`
   position: relative;
   display: flex;
   align-items: center;
+  width: 100%;
+  min-width: 0;
 `;
 
 export const InputIcon = styled.div`
