@@ -91,35 +91,46 @@ const authService = {
   |--------------------------------------------------------------------------
   */
 
-  forgotPassword: async (email) => {
+  forgotPassword: async (email, config = {}) => {
     const { data } = await axios.post(
       "/auth/forgot-password",
       {
         email,
+      },
+      {
+        skipErrorToast: true,
+        signal: config.signal,
       }
     );
 
     return data;
   },
 
-  validateResetToken: async (token) => {
+  validateResetToken: async (token, config = {}) => {
     const { data } = await axios.post(
       "/auth/reset-password/validate",
       {
         token,
       },
-      { skipErrorToast: true }
+      {
+        skipErrorToast: true,
+        signal: config.signal,
+      }
     );
 
     return data;
   },
 
-  resetPassword: async (token, password) => {
+  resetPassword: async (token, password, config = {}) => {
     const { data } = await axios.post(
       "/auth/reset-password",
       {
         token,
         password,
+      },
+      {
+        skipErrorToast: true,
+        signal: config.signal,
       }
     );
 

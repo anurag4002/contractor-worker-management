@@ -48,6 +48,24 @@
   --modal-overlay: rgba(0, 0, 0, 0.6);
   --scrollbar-thumb: #475569;
   --scrollbar-track: #1e293b;
+  --auth-primary-bg: #2563eb;
+  --auth-primary-hover: #1d4ed8;
+  --auth-link: #60a5fa;
+  --auth-link-hover: #93c5fd;
+  --auth-input-border: #64748b;
+  --auth-input-placeholder: #94a3b8;
+  --alert-danger-bg: #7f1d1d;
+  --alert-danger-fg: #fca5a5;
+  --alert-danger-border: #b91c1c;
+  --alert-success-bg: #14532d;
+  --alert-success-fg: #86efac;
+  --alert-success-border: #15803d;
+  --alert-warning-bg: #713f12;
+  --alert-warning-fg: #fde047;
+  --alert-warning-border: #a16207;
+  --strength-weak: #f87171;
+  --strength-medium: #fbbf24;
+  --strength-strong: #4ade80;
   --header-height: 4rem;
   --sidebar-width: 15rem;
   --sidebar-collapsed-width: 5rem;
@@ -121,6 +139,24 @@
   --modal-overlay: rgba(0, 0, 0, 0.6);
   --scrollbar-thumb: #475569;
   --scrollbar-track: #1e293b;
+  --auth-primary-bg: #2563eb;
+  --auth-primary-hover: #1d4ed8;
+  --auth-link: #60a5fa;
+  --auth-link-hover: #93c5fd;
+  --auth-input-border: #64748b;
+  --auth-input-placeholder: #94a3b8;
+  --alert-danger-bg: #7f1d1d;
+  --alert-danger-fg: #fca5a5;
+  --alert-danger-border: #b91c1c;
+  --alert-success-bg: #14532d;
+  --alert-success-fg: #86efac;
+  --alert-success-border: #15803d;
+  --alert-warning-bg: #713f12;
+  --alert-warning-fg: #fde047;
+  --alert-warning-border: #a16207;
+  --strength-weak: #f87171;
+  --strength-medium: #fbbf24;
+  --strength-strong: #4ade80;
 }
 
 .light {
@@ -173,6 +209,24 @@
   --modal-overlay: rgba(15, 23, 42, 0.5);
   --scrollbar-thumb: #cbd5e1;
   --scrollbar-track: #f1f5f9;
+  --auth-primary-bg: #2563eb;
+  --auth-primary-hover: #1d4ed8;
+  --auth-link: #2563eb;
+  --auth-link-hover: #1d4ed8;
+  --auth-input-border: #64748b;
+  --auth-input-placeholder: #64748b;
+  --alert-danger-bg: #fee2e2;
+  --alert-danger-fg: #991b1b;
+  --alert-danger-border: #fca5a5;
+  --alert-success-bg: #dcfce7;
+  --alert-success-fg: #166534;
+  --alert-success-border: #86efac;
+  --alert-warning-bg: #fef9c3;
+  --alert-warning-fg: #854d0e;
+  --alert-warning-border: #fde047;
+  --strength-weak: #dc2626;
+  --strength-medium: #b45309;
+  --strength-strong: #15803d;
 }
 
  @media (prefers-reduced-motion: reduce) {

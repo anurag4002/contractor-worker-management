@@ -55,27 +55,42 @@ export const validateForgotPassword = (
   values
 ) => {
   return {
-    email: validateEmail(values.email),
+    email: validateEmail((values?.email || "").trim()),
   };
+};
+
+export const REGISTER_PASSWORD_PATTERN =
+  /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&]).+$/;
+
+export const PASSWORD_POLICY_MESSAGE =
+  "Password must contain uppercase, lowercase, number and special character (@$!%*?&).";
+
+export const validatePasswordPolicy = (pwd = "") => {
+  const baseError = validatePassword(pwd);
+  if (baseError) return baseError;
+  if (pwd.length > 20) {
+    return "Password cannot exceed 20 characters.";
+  }
+  if (!REGISTER_PASSWORD_PATTERN.test(pwd)) {
+    return PASSWORD_POLICY_MESSAGE;
+  }
+  return "";
 };
 
 export const validateResetPassword = (
   values
 ) => {
   return {
-    password: validatePassword(
-      values.password
+    password: validatePasswordPolicy(
+      values?.password || ""
     ),
     confirmPassword:
       validateConfirmPassword(
-        values.password,
-        values.confirmPassword
+        values?.password || "",
+        values?.confirmPassword || ""
       ),
   };
 };
-
-const REGISTER_PASSWORD_PATTERN =
-  /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&]).+$/;
 
 export const validateRegisterField = (name, values) => {
   switch (name) {
@@ -126,16 +141,7 @@ export const validateRegisterField = (name, values) => {
     }
 
     case "password": {
-      const pwd = values.password || "";
-      const baseError = validatePassword(pwd);
-      if (baseError) return baseError;
-      if (pwd.length > 20) {
-        return "Password cannot exceed 20 characters.";
-      }
-      if (!REGISTER_PASSWORD_PATTERN.test(pwd)) {
-        return "Password must contain uppercase, lowercase, number and special character (@$!%*?&).";
-      }
-      return "";
+      return validatePasswordPolicy(values.password || "");
     }
 
     case "confirmPassword":

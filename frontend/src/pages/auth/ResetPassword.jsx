@@ -1,17 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-
 import {
+  FiAlertCircle,
   FiArrowLeft,
   FiEye,
   FiEyeOff,
   FiLock,
+  FiRefreshCw,
 } from "react-icons/fi";
-
-import { Link, useSearchParams, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { useAuth } from "../../context/AuthContext";
 import authService from "../../services/auth.service";
-import { showSuccess, showError } from "../../components/common/toast";
+import { showSuccess } from "../../components/common/toast";
+import {
+  validateConfirmPassword,
+  validatePasswordPolicy,
+  validateResetPassword,
+} from "../../validators/auth.validator";
+import {
+  classifyMalformedValidateResponse,
+  classifyResetSubmitError,
+  classifyValidateTokenError,
+  PASSWORD_RESET_MESSAGES,
+} from "../../utils/passwordResetError";
 
 import {
   Page,
@@ -19,6 +30,8 @@ import {
   Title,
   Subtitle,
   Form,
+  FieldGroup,
+  FieldLabel,
   InputGroup,
   Icon,
   Input,
@@ -26,72 +39,132 @@ import {
   PasswordStrength,
   ErrorMessage,
   Button,
+  SecondaryButton,
+  StatusBox,
+  HelperText,
+  ActionStack,
   Footer,
 } from "./ResetPassword.style";
+import { FieldErrorText } from "./passwordRecovery.style";
+
+const getPasswordStrength = (pwd) => {
+  if (!pwd) return null;
+  if (validatePasswordPolicy(pwd)) {
+    return { text: "Weak", tone: "weak" };
+  }
+  if (pwd.length >= 12) {
+    return { text: "Strong", tone: "strong" };
+  }
+  return { text: "Medium", tone: "medium" };
+};
 
 const ResetPassword = () => {
-
-  const [showPassword, setShowPassword] =
-    useState(false);
-
-  const [showConfirmPassword, setShowConfirmPassword] =
-    useState(false);
-
-  const [password, setPassword] =
-    useState("");
-
-  const [confirmPassword, setConfirmPassword] =
-    useState("");
-
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
+
   const [tokenStatus, setTokenStatus] = useState("checking");
-  const [tokenError, setTokenError] = useState("");
+  const [tokenErrorState, setTokenErrorState] = useState(null);
+  const [fieldErrors, setFieldErrors] = useState({
+    password: "",
+    confirmPassword: "",
+  });
+  const [submitErrorState, setSubmitErrorState] = useState(null);
+
   const [searchParams] = useSearchParams();
   const token = searchParams.get("token");
   const navigate = useNavigate();
-  const { resetPassword, clearLocalSession } = useAuth();
+  const { clearLocalSession } = useAuth();
+
   const tokenStatusRef = useRef(tokenStatus);
+  const isMountedRef = useRef(true);
+  const verifyRequestIdRef = useRef(0);
+  const verifyControllerRef = useRef(null);
+  const submitLockRef = useRef(false);
+  const hasSubmittedRef = useRef(false);
+  const passwordInputRef = useRef(null);
+  const confirmPasswordInputRef = useRef(null);
 
   useEffect(() => {
     tokenStatusRef.current = tokenStatus;
   }, [tokenStatus]);
 
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      verifyControllerRef.current?.abort();
+    };
+  }, []);
+
   const verifyResetToken = useCallback(async () => {
     const normalizedToken = typeof token === "string" ? token.trim() : "";
+
+    verifyControllerRef.current?.abort();
+    verifyRequestIdRef.current += 1;
+    const requestId = verifyRequestIdRef.current;
+
     if (!normalizedToken) {
       setTokenStatus("invalid");
-      setTokenError("This password reset link is invalid or missing.");
+      setTokenErrorState({
+        category: "missing",
+        message: PASSWORD_RESET_MESSAGES.MISSING_TOKEN,
+        canRetry: false,
+        canRequestNewLink: true,
+      });
       return;
     }
 
+    const controller = new AbortController();
+    verifyControllerRef.current = controller;
+
     setTokenStatus("checking");
-    setTokenError("");
+    setTokenErrorState(null);
+    setSubmitErrorState(null);
 
     try {
-      const response = await authService.validateResetToken(normalizedToken);
-      if (response?.data?.valid) {
+      const response = await authService.validateResetToken(normalizedToken, {
+        signal: controller.signal,
+      });
+
+      if (!isMountedRef.current || requestId !== verifyRequestIdRef.current) {
+        return;
+      }
+
+      const validFlag = response?.data?.valid;
+      if (typeof validFlag !== "boolean") {
+        setTokenStatus("retryable");
+        setTokenErrorState(classifyMalformedValidateResponse());
+        return;
+      }
+
+      if (validFlag) {
         setTokenStatus("valid");
-        setTokenError("");
+        setTokenErrorState(null);
       } else {
         setTokenStatus("invalid");
-        setTokenError("This password reset link is invalid or has expired.");
+        setTokenErrorState({
+          category: "invalid_token",
+          message: PASSWORD_RESET_MESSAGES.INVALID_OR_EXPIRED,
+          canRetry: false,
+          canRequestNewLink: true,
+        });
       }
     } catch (err) {
-      const serverMessage =
-        typeof err?.response?.data?.message === "string"
-          ? err.response.data.message.trim().toLowerCase()
-          : "";
-
-      if (serverMessage.includes("expired")) {
-        setTokenError(
-          "This password reset link has expired. Please request a new one."
-        );
-      } else {
-        setTokenError(
-          "This password reset link is invalid or has already been used."
-        );
+      if (!isMountedRef.current || requestId !== verifyRequestIdRef.current) {
+        return;
       }
-      setTokenStatus("invalid");
+
+      const classified = classifyValidateTokenError(err);
+      if (classified.isTokenInvalid) {
+        setTokenStatus("invalid");
+        setTokenErrorState(classified);
+      } else {
+        setTokenStatus("retryable");
+        setTokenErrorState(classified);
+      }
     }
   }, [token]);
 
@@ -129,63 +202,84 @@ const ResetPassword = () => {
     };
   }, [verifyResetToken]);
 
-  const getStrength = () => {
+  const handlePasswordChange = (e) => {
+    const nextPassword = e.target.value;
+    setPassword(nextPassword);
+    if (submitErrorState) setSubmitErrorState(null);
 
-    if (password.length < 6) {
-
-      return {
-        text: "Weak",
-        color: "#DC2626",
-      };
-
+    if (hasSubmittedRef.current || fieldErrors.password || fieldErrors.confirmPassword) {
+      setFieldErrors((prev) => ({
+        password:
+          hasSubmittedRef.current || prev.password
+            ? validatePasswordPolicy(nextPassword)
+            : "",
+        confirmPassword:
+          hasSubmittedRef.current || prev.confirmPassword
+            ? validateConfirmPassword(nextPassword, confirmPassword)
+            : "",
+      }));
     }
-
-    if (password.length < 10) {
-
-      return {
-        text: "Medium",
-        color: "#F59E0B",
-      };
-
-    }
-
-    return {
-      text: "Strong",
-      color: "#16A34A",
-    };
-
   };
 
-  const strength =
-    getStrength();
+  const handleConfirmPasswordChange = (e) => {
+    const nextConfirm = e.target.value;
+    setConfirmPassword(nextConfirm);
+    if (submitErrorState) setSubmitErrorState(null);
+
+    if (hasSubmittedRef.current || fieldErrors.confirmPassword) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        confirmPassword: validateConfirmPassword(password, nextConfirm),
+      }));
+    }
+  };
 
   const handleSubmit = async (e) => {
-
     e.preventDefault();
+    if (loading || submitLockRef.current) return;
 
     if (tokenStatus !== "valid") {
-      showError("This password reset link is invalid or has expired.");
       return;
     }
 
-    if (password !== confirmPassword) {
-      showError("Passwords do not match.");
+    hasSubmittedRef.current = true;
+    const validationErrors = validateResetPassword({
+      password,
+      confirmPassword,
+    });
+
+    if (validationErrors.password || validationErrors.confirmPassword) {
+      setFieldErrors(validationErrors);
+      setSubmitErrorState(null);
+      if (validationErrors.password) {
+        passwordInputRef.current?.focus();
+      } else {
+        confirmPasswordInputRef.current?.focus();
+      }
       return;
     }
 
-    if (password.length < 6) {
-      showError("Password must be at least 6 characters.");
+    const normalizedToken = typeof token === "string" ? token.trim() : "";
+    if (!normalizedToken) {
+      setTokenStatus("invalid");
+      setTokenErrorState({
+        category: "missing",
+        message: PASSWORD_RESET_MESSAGES.MISSING_TOKEN,
+        canRetry: false,
+        canRequestNewLink: true,
+      });
       return;
     }
 
-    if (!token) {
-      showError("Reset token is missing from the URL.");
-      return;
-    }
+    submitLockRef.current = true;
+    setLoading(true);
+    setFieldErrors({ password: "", confirmPassword: "" });
+    setSubmitErrorState(null);
 
     try {
-      setLoading(true);
-      await resetPassword(token, password);
+      await authService.resetPassword(normalizedToken, password);
+      if (!isMountedRef.current) return;
+
       setPassword("");
       setConfirmPassword("");
       setShowPassword(false);
@@ -195,58 +289,99 @@ const ResetPassword = () => {
       showSuccess("Password Reset Successfully");
       navigate("/login", { replace: true });
     } catch (err) {
-      const status = err?.response?.status;
-      const serverMessage =
-        typeof err?.response?.data?.message === "string"
-          ? err.response.data.message.trim().toLowerCase()
-          : "";
+      if (!isMountedRef.current) return;
 
-      if (status === 400 && (serverMessage.includes("token") || serverMessage.includes("expired"))) {
+      const classified = classifyResetSubmitError(err);
+
+      if (classified.isTokenInvalid) {
         setPassword("");
         setConfirmPassword("");
+        setShowPassword(false);
+        setShowConfirmPassword(false);
         setTokenStatus("invalid");
-        setTokenError(
-          serverMessage.includes("expired")
-            ? "This password reset link has expired. Please request a new one."
-            : "This password reset link is invalid or has already been used."
-        );
+        setTokenErrorState({
+          ...classified,
+          canRetry: false,
+          canRequestNewLink: true,
+        });
+        return;
       }
-      showError(err);
+
+      if (classified.category === "validation" && classified.fieldErrors.password) {
+        setFieldErrors((prev) => ({
+          ...prev,
+          password: classified.fieldErrors.password,
+        }));
+        passwordInputRef.current?.focus();
+        return;
+      }
+
+      setSubmitErrorState({
+        message: classified.message,
+        isUncertainOutcome: classified.isUncertainOutcome,
+      });
     } finally {
-      setLoading(false);
+      submitLockRef.current = false;
+      if (isMountedRef.current) {
+        setLoading(false);
+      }
     }
   };
 
+  const strength = getPasswordStrength(password);
+
+  const getSubtitleText = () => {
+    if (tokenStatus === "valid") return "Create your new password.";
+    if (tokenStatus === "checking") return "Verifying your password reset link...";
+    if (tokenStatus === "consumed") return "Your password has been updated.";
+    if (tokenStatus === "retryable") return "Unable to verify reset link right now.";
+    return "Password reset link unavailable.";
+  };
+
   return (
-
     <Page>
-
       <Card>
+        <Title>Reset Password</Title>
 
-        <Title>
-
-          Reset Password
-
-        </Title>
-
-        <Subtitle>
-          {tokenStatus === "valid"
-            ? "Create your new password."
-            : tokenStatus === "checking"
-              ? "Verifying your password reset link..."
-              : "Password reset link unavailable."}
-        </Subtitle>
+        <Subtitle>{getSubtitleText()}</Subtitle>
 
         {tokenStatus === "checking" && (
-          <div style={{ textAlign: "center", color: "var(--text-secondary)", padding: "1rem 0" }}>
+          <StatusBox role="status" aria-live="polite">
             Verifying reset link...
-          </div>
+          </StatusBox>
         )}
 
-        {(tokenStatus === "invalid" || tokenStatus === "consumed") && (
-          <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-            <ErrorMessage role="alert">
-              {tokenError || "This password reset link is invalid or has already been used."}
+        {tokenStatus === "consumed" && (
+          <ErrorMessage $variant="success" role="status" aria-live="polite">
+            Password reset complete. Redirecting to login...
+          </ErrorMessage>
+        )}
+
+        {tokenStatus === "retryable" && (
+          <ActionStack>
+            <ErrorMessage $variant="warning" role="alert">
+              {tokenErrorState?.message || PASSWORD_RESET_MESSAGES.SERVER_ERROR}
+            </ErrorMessage>
+            <Button type="button" onClick={verifyResetToken}>
+              <FiRefreshCw aria-hidden="true" />
+              Try Again
+            </Button>
+            {tokenErrorState?.canRequestNewLink && (
+              <SecondaryButton
+                type="button"
+                onClick={() => navigate("/forgot-password", { replace: true })}
+              >
+                Request New Reset Link
+              </SecondaryButton>
+            )}
+          </ActionStack>
+        )}
+
+        {tokenStatus === "invalid" && (
+          <ActionStack>
+            <ErrorMessage $variant="danger" role="alert">
+              {tokenErrorState?.message ||
+                PASSWORD_RESET_MESSAGES.INVALID_OR_EXPIRED}
             </ErrorMessage>
             <Button
               type="button"
@@ -254,178 +389,161 @@ const ResetPassword = () => {
             >
               Request New Reset Link
             </Button>
-          </div>
+          </ActionStack>
         )}
 
         {tokenStatus === "valid" && (
-        <Form
-          onSubmit={handleSubmit}
-        >
+          <Form onSubmit={handleSubmit} noValidate>
+            {submitErrorState && (
+              <ActionStack>
+                <ErrorMessage
+                  $variant={
+                    submitErrorState.isUncertainOutcome ? "warning" : "danger"
+                  }
+                  role="alert"
+                >
+                  {submitErrorState.message}
+                </ErrorMessage>
+                {submitErrorState.isUncertainOutcome && (
+                  <SecondaryButton
+                    type="button"
+                    onClick={() => navigate("/login", { replace: true })}
+                  >
+                    Try Signing In
+                  </SecondaryButton>
+                )}
+              </ActionStack>
+            )}
 
-          <InputGroup>
+            <FieldGroup>
+              <FieldLabel htmlFor="reset-new-password" $required>
+                New Password
+              </FieldLabel>
+              <InputGroup>
+                <Icon aria-hidden="true">
+                  <FiLock />
+                </Icon>
+                <Input
+                  ref={passwordInputRef}
+                  id="reset-new-password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  placeholder="Enter new password"
+                  $hasTrailingButton
+                  value={password}
+                  onChange={handlePasswordChange}
+                  disabled={loading}
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-describedby={
+                    fieldErrors.password
+                      ? "reset-password-policy reset-new-password-error"
+                      : "reset-password-policy"
+                  }
+                  required
+                />
+                <ToggleButton
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  disabled={loading}
+                  aria-label={
+                    showPassword ? "Hide new password" : "Show new password"
+                  }
+                  aria-pressed={showPassword}
+                >
+                  {showPassword ? (
+                    <FiEyeOff aria-hidden="true" />
+                  ) : (
+                    <FiEye aria-hidden="true" />
+                  )}
+                </ToggleButton>
+              </InputGroup>
+              <HelperText id="reset-password-policy">
+                8–20 characters with uppercase, lowercase, number, and special
+                character (@$!%*?&amp;).
+              </HelperText>
+              {fieldErrors.password && (
+                <FieldErrorText id="reset-new-password-error" role="alert">
+                  <FiAlertCircle size={14} aria-hidden="true" />
+                  <span>{fieldErrors.password}</span>
+                </FieldErrorText>
+              )}
+            </FieldGroup>
 
-            <Icon>
+            {strength && (
+              <PasswordStrength $tone={strength.tone} aria-live="polite">
+                Password Strength : {strength.text}
+              </PasswordStrength>
+            )}
 
-              <FiLock />
+            <FieldGroup>
+              <FieldLabel htmlFor="reset-confirm-password" $required>
+                Confirm Password
+              </FieldLabel>
+              <InputGroup>
+                <Icon aria-hidden="true">
+                  <FiLock />
+                </Icon>
+                <Input
+                  ref={confirmPasswordInputRef}
+                  id="reset-confirm-password"
+                  name="confirmPassword"
+                  type={showConfirmPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  placeholder="Confirm new password"
+                  $hasTrailingButton
+                  value={confirmPassword}
+                  onChange={handleConfirmPasswordChange}
+                  disabled={loading}
+                  aria-invalid={Boolean(fieldErrors.confirmPassword)}
+                  aria-describedby={
+                    fieldErrors.confirmPassword
+                      ? "reset-confirm-password-error"
+                      : undefined
+                  }
+                  required
+                />
+                <ToggleButton
+                  type="button"
+                  onClick={() => setShowConfirmPassword((prev) => !prev)}
+                  disabled={loading}
+                  aria-label={
+                    showConfirmPassword
+                      ? "Hide confirm password"
+                      : "Show confirm password"
+                  }
+                  aria-pressed={showConfirmPassword}
+                >
+                  {showConfirmPassword ? (
+                    <FiEyeOff aria-hidden="true" />
+                  ) : (
+                    <FiEye aria-hidden="true" />
+                  )}
+                </ToggleButton>
+              </InputGroup>
+              {fieldErrors.confirmPassword && (
+                <FieldErrorText id="reset-confirm-password-error" role="alert">
+                  <FiAlertCircle size={14} aria-hidden="true" />
+                  <span>{fieldErrors.confirmPassword}</span>
+                </FieldErrorText>
+              )}
+            </FieldGroup>
 
-            </Icon>
-
-            <Input
-
-              type={
-                showPassword
-                  ? "text"
-                  : "password"
-              }
-
-              placeholder="New Password"
-
-              value={password}
-
-              onChange={(e) =>
-
-                setPassword(
-                  e.target.value
-                )
-
-              }
-
-              required
-
-            />
-
-            <ToggleButton
-              type="button"
-              onClick={() =>
-
-                setShowPassword(
-
-                  !showPassword
-
-                )
-
-              }
-            >
-
-              {
-
-                showPassword
-
-                  ? <FiEyeOff />
-
-                  : <FiEye />
-
-              }
-
-            </ToggleButton>
-
-          </InputGroup>
-
-          <PasswordStrength
-            color={strength.color}
-          >
-
-            Password Strength :
-
-            {" "}
-
-            {strength.text}
-
-          </PasswordStrength>
-
-          <InputGroup>
-
-            <Icon>
-
-              <FiLock />
-
-            </Icon>
-
-            <Input
-
-              type={
-                showConfirmPassword
-                  ? "text"
-                  : "password"
-              }
-
-              placeholder="Confirm Password"
-
-              value={confirmPassword}
-
-              onChange={(e) =>
-
-                setConfirmPassword(
-
-                  e.target.value
-
-                )
-
-              }
-
-              required
-
-            />
-
-            <ToggleButton
-              type="button"
-              onClick={() =>
-
-                setShowConfirmPassword(
-
-                  !showConfirmPassword
-
-                )
-
-              }
-            >
-
-              {
-
-                showConfirmPassword
-
-                  ? <FiEyeOff />
-
-                  : <FiEye />
-
-              }
-
-            </ToggleButton>
-
-          </InputGroup>
-
-          {/* Removed internal error mapping, relying on toast */}
-
-          <Button type="submit" disabled={loading}>
-
-            {loading ? "Resetting..." : "Reset Password"}
-
-          </Button>
-
-        </Form>
+            <Button type="submit" disabled={loading} aria-busy={loading}>
+              {loading ? "Resetting..." : "Reset Password"}
+            </Button>
+          </Form>
         )}
 
         <Footer>
-
-          <Link
-            to="/login"
-            replace
-          >
-
-            <FiArrowLeft />
-
+          <Link to="/login" replace>
+            <FiArrowLeft aria-hidden="true" />
             Back to Login
-
           </Link>
-
         </Footer>
-
       </Card>
-
     </Page>
-
   );
-
 };
 
 export default ResetPassword;
