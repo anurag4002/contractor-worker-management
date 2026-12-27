@@ -1,6 +1,6 @@
 import styled from "styled-components";
 import { FiAlertCircle } from "react-icons/fi";
-import { getFriendlyMessage } from "../../utils/errorMapper";
+import { getFriendlyMessage, hasTechnicalDetails } from "../../utils/errorMapper";
 
 const ErrorText = styled.div`
   color: var(--danger);
@@ -19,10 +19,15 @@ const ErrorText = styled.div`
   }
 `;
 
-const FormError = ({ error, id }) => {
+const FormError = ({ error, id, trusted = false }) => {
   if (!error) return null;
 
-  const message = getFriendlyMessage(error);
+  const message =
+    trusted && typeof error === "string" && !hasTechnicalDetails(error)
+      ? error.trim()
+      : getFriendlyMessage(error);
+
+  if (!message) return null;
 
   return (
     <ErrorText id={id} role="alert">

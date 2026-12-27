@@ -48,6 +48,10 @@ const technicalPatterns = [
   /cannot read propert(y|ies)/i,
   /\bis not a function\b/i,
   /\bis not iterable\b/i,
+  /\b(type|reference|syntax)error\b/i,
+  /\bnode_modules\b/i,
+  /(?:^|\s)\/(?:app|home|srv|var|usr|opt|etc)\/\S+/i,
+  /[a-zA-Z]:\\[^\s]+/,
   /\bundefined\b/i,
 ];
 
@@ -68,6 +72,7 @@ const friendlyStringPatterns = [
   /^password/i,
   /^current password/i,
   /^new password/i,
+  /^(company name|full name|username|mobile number|pincode)\b.*(must contain|cannot exceed|can only contain|must be|already)/i,
   /required/i,
   /must be/i,
   /do not match/i,
@@ -80,6 +85,9 @@ const friendlyStringPatterns = [
   /not supported/i,
   /try again/i,
   /already exists/i,
+  /already registered/i,
+  /already taken/i,
+  /other field\(s\) need attention/i,
   /could not be found/i,
   /too large/i,
 ];
