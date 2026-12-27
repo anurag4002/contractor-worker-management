@@ -12,16 +12,25 @@ import {
 import { useAuth } from "../../context/AuthContext";
 import { useSubscription } from "../../context/SubscriptionContext";
 import { useRazorpay } from "../../hooks/useRazorpay";
+import { useSubscriptionPlans } from "../../hooks/useSubscriptionPlans";
 import subscriptionService from "../../services/subscription.service";
 import { showSuccess } from "../../components/common/toast";
+import Loader from "../../components/ui/Loader";
+import ErrorState from "../../components/ui/ErrorState";
 
 import {
   PLAN,
   BILLING_CYCLE,
-  formatPrice,
   getBillingCycleLabel,
   getBillingCyclePeriod,
 } from "../../constants/subscription";
+import {
+  DEFAULT_PLAN_CODE,
+  formatCurrency,
+  getPriceForCycle,
+  hasOrderPriceMismatch,
+  verifyCheckoutCatalogPricing,
+} from "../../utils/subscriptionPricing";
 
 import {
   PageWrapper,
@@ -63,14 +72,26 @@ const Checkout = () => {
   const billingCycle = location.state?.billingCycle === "YEARLY"
     ? BILLING_CYCLE.YEARLY
     : BILLING_CYCLE.MONTHLY;
+  const requestedPlanCode = location.state?.planCode || DEFAULT_PLAN_CODE;
+
+  const {
+    plan: publicPlan,
+    loading: planLoading,
+    isUnavailable: planUnavailable,
+    retry: retryPlans,
+  } = useSubscriptionPlans({
+    preferredPlanCode: requestedPlanCode,
+    strictPlanCode: Boolean(location.state?.planCode),
+  });
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const price =
-    billingCycle === BILLING_CYCLE.YEARLY
-      ? PLAN.yearlyPrice
-      : PLAN.monthlyPrice;
+  const price = getPriceForCycle(publicPlan, billingCycle);
+  const planName = publicPlan?.name || PLAN.name;
+  const currency = publicPlan?.currency || PLAN.currency;
+  const features = publicPlan?.features?.length ? publicPlan.features : PLAN.features;
+  const pricingUnavailable = planUnavailable || price === null;
 
   useEffect(() => {
     if (!isAuthenticated || !user) {
@@ -89,6 +110,20 @@ const Checkout = () => {
     setLoading(true);
 
     try {
+      const mismatchMessage = await verifyCheckoutCatalogPricing({
+        retryPlans,
+        planCode: requestedPlanCode,
+        strictPlanCode: Boolean(location.state?.planCode),
+        billingCycle,
+        displayedPrice: price,
+        displayedCurrency: currency,
+      });
+
+      if (mismatchMessage) {
+        setError(mismatchMessage);
+        return;
+      }
+
       console.info("[CHECKOUT] Starting payment order creation", {
         billingCycle,
         userId: user?._id || user?.id,
@@ -103,7 +138,17 @@ const Checkout = () => {
         billingCycle,
       });
 
+      if (hasOrderPriceMismatch(order, price, currency)) {
+        await retryPlans({ silent: true });
+        const updatedLabel = formatCurrency(order.amount, order.currency || currency);
+        setError(
+          `Subscription pricing has been updated to ${updatedLabel}/${getBillingCyclePeriod(billingCycle)}. Please review the updated price and click again to confirm.`
+        );
+        return;
+      }
+
       if (order.testMode || !razorpayLoaded) {
+        await refreshSubscription();
         showSuccess(
           "Trial activated! No payment required in test mode."
         );
@@ -118,7 +163,7 @@ const Checkout = () => {
         amount: Math.round(order.amount * 100),
         currency: order.currency,
         name: "Contractor Worker Management",
-        description: `Contractor Pro - ${getBillingCycleLabel(
+        description: `${planName} - ${getBillingCycleLabel(
           billingCycle
         )} Subscription`,
         order_id: order.providerOrderId,
@@ -192,80 +237,96 @@ const Checkout = () => {
         </PageSubtitle>
       </PageHeader>
 
-      <CheckoutCard>
-        <PlanSummary>
-          <PlanName>{PLAN.name}</PlanName>
-          <PlanPrice>{formatPrice(price)}</PlanPrice>
-          <PlanBilling>
-            {getBillingCycleLabel(billingCycle)} — {formatPrice(price)}/
-            {getBillingCyclePeriod(billingCycle)}
-          </PlanBilling>
-        </PlanSummary>
-
-        <OrderSummary>
-          <SummaryRow>
-            <SummaryLabel>Plan</SummaryLabel>
-            <SummaryValue>{PLAN.name}</SummaryValue>
-          </SummaryRow>
-          <SummaryRow>
-            <SummaryLabel>Billing Cycle</SummaryLabel>
-            <SummaryValue>{getBillingCycleLabel(billingCycle)}</SummaryValue>
-          </SummaryRow>
-          <SummaryDivider />
-          <SummaryTotal>
-            <SummaryLabel>Amount Due</SummaryLabel>
-            <SummaryValue>{formatPrice(price)}</SummaryValue>
-          </SummaryTotal>
-        </OrderSummary>
-
-        <PaymentSection>
-          <PaymentTitle>Payment Method</PaymentTitle>
-          <PaymentDescription>
-            Complete your payment to activate your {PLAN.name}{" "}
-            subscription. You'll be securely redirected to Razorpay to enter your payment details.
-          </PaymentDescription>
-
-          {error && (
-            <ErrorMessage>
-              <FiAlertCircle /> {error}
-            </ErrorMessage>
-          )}
-
-          <PaymentButton onClick={handlePayment} disabled={loading}>
-            {loading ? (
-              <>
-                <FiLoader className="spin" /> Processing...
-              </>
-            ) : (
-              <>
-                <FiCreditCard /> Pay {formatPrice(price)} — Activate subscription
-              </>
-            )}
-          </PaymentButton>
-
-          <PaymentButtonSecondary
-            onClick={handleBackToSubscription}
-            disabled={loading}
-          >
-            Cancel
+      {planLoading ? (
+        <CheckoutCard>
+          <Loader text="Loading subscription pricing..." />
+        </CheckoutCard>
+      ) : pricingUnavailable ? (
+        <CheckoutCard>
+          <ErrorState
+            message="Subscription pricing is temporarily unavailable. Please try again."
+            onRetry={retryPlans}
+          />
+          <PaymentButtonSecondary onClick={handleBackToSubscription}>
+            Back to subscription
           </PaymentButtonSecondary>
-        </PaymentSection>
+        </CheckoutCard>
+      ) : (
+        <CheckoutCard>
+          <PlanSummary>
+            <PlanName>{planName}</PlanName>
+            <PlanPrice>{formatCurrency(price, currency)}</PlanPrice>
+            <PlanBilling>
+              {getBillingCycleLabel(billingCycle)} — {formatCurrency(price, currency)}/
+              {getBillingCyclePeriod(billingCycle)}
+            </PlanBilling>
+          </PlanSummary>
 
-        <SecurityNote>
-          <FiShield /> Secure payment powered by Razorpay
-        </SecurityNote>
+          <OrderSummary>
+            <SummaryRow>
+              <SummaryLabel>Plan</SummaryLabel>
+              <SummaryValue>{planName}</SummaryValue>
+            </SummaryRow>
+            <SummaryRow>
+              <SummaryLabel>Billing Cycle</SummaryLabel>
+              <SummaryValue>{getBillingCycleLabel(billingCycle)}</SummaryValue>
+            </SummaryRow>
+            <SummaryDivider />
+            <SummaryTotal>
+              <SummaryLabel>Amount Due</SummaryLabel>
+              <SummaryValue>{formatCurrency(price, currency)}</SummaryValue>
+            </SummaryTotal>
+          </OrderSummary>
 
-        <FeaturesList>
-          {PLAN.features.map((feature) => (
-            <FeatureItem key={feature}>
-              <FeatureIcon>
-                <FiCheck />
-              </FeatureIcon>
-              <FeatureText>{feature}</FeatureText>
-            </FeatureItem>
-          ))}
-        </FeaturesList>
-      </CheckoutCard>
+          <PaymentSection>
+            <PaymentTitle>Payment Method</PaymentTitle>
+            <PaymentDescription>
+              Complete your payment to activate your {planName}{" "}
+              subscription. You&apos;ll be securely redirected to Razorpay to enter your payment details.
+            </PaymentDescription>
+
+            {error && (
+              <ErrorMessage>
+                <FiAlertCircle /> {error}
+              </ErrorMessage>
+            )}
+
+            <PaymentButton onClick={handlePayment} disabled={loading}>
+              {loading ? (
+                <>
+                  <FiLoader className="spin" /> Processing...
+                </>
+              ) : (
+                <>
+                  <FiCreditCard /> Pay {formatCurrency(price, currency)} — Activate subscription
+                </>
+              )}
+            </PaymentButton>
+
+            <PaymentButtonSecondary
+              onClick={handleBackToSubscription}
+              disabled={loading}
+            >
+              Cancel
+            </PaymentButtonSecondary>
+          </PaymentSection>
+
+          <SecurityNote>
+            <FiShield /> Secure payment powered by Razorpay
+          </SecurityNote>
+
+          <FeaturesList>
+            {features.map((feature) => (
+              <FeatureItem key={feature}>
+                <FeatureIcon>
+                  <FiCheck />
+                </FeatureIcon>
+                <FeatureText>{feature}</FeatureText>
+              </FeatureItem>
+            ))}
+          </FeaturesList>
+        </CheckoutCard>
+      )}
     </PageWrapper>
   );
 };

@@ -9,6 +9,13 @@ import {
 
 import { useSubscription } from "../../context/SubscriptionContext";
 import { useAuth } from "../../context/AuthContext";
+import { useSubscriptionPlans } from "../../hooks/useSubscriptionPlans";
+import { PLAN as FALLBACK_PLAN_META } from "../../constants/subscription";
+import {
+  calculatePricingMetrics,
+  extractSubscriptionPricing,
+  formatCurrency,
+} from "../../utils/subscriptionPricing";
 
 import {
   PageWrapper,
@@ -42,21 +49,6 @@ import {
   RetryButton,
 } from "./Subscription.style";
 
-const PLAN = {
-  name: "CONTRACTOR PRO",
-  monthlyPrice: 2499,
-  annualPrice: 24999,
-  features: [
-    "Unlimited Workers",
-    "Unlimited Sites",
-    "Unlimited Admins",
-    "Attendance",
-    "Payroll",
-    "Advanced Reports",
-    "Priority Support",
-  ],
-};
-
 const formatDate = (date) => {
   if (!date) return "—";
   return new Date(date).toLocaleDateString("en-IN", {
@@ -70,12 +62,26 @@ const Subscription = () => {
   const navigate = useNavigate();
   const { subscription, loading, error, refreshSubscription, isExpired, getDaysRemaining, isSuperAdmin } = useSubscription();
   const { isAuthenticated } = useAuth();
+  const {
+    plans,
+    plan: publicPlan,
+    loading: plansLoading,
+    retry: retryPlans,
+  } = useSubscriptionPlans();
 
   const daysRemaining = getDaysRemaining();
 
   const isActive = subscription?.status === "ACTIVE";
   const isTrial = subscription?.status === "TRIAL";
   const isExpiredStatus = isExpired();
+
+  const subPricing = extractSubscriptionPricing(subscription, plans);
+  const planName = subPricing.planName || publicPlan?.name || FALLBACK_PLAN_META.name;
+  const currency = subPricing.currency || publicPlan?.currency || "INR";
+  const monthlyPrice = subPricing.monthlyPrice ?? publicPlan?.monthlyPrice ?? null;
+  const yearlyPrice = subPricing.yearlyPrice ?? publicPlan?.yearlyPrice ?? null;
+  const metrics = calculatePricingMetrics(monthlyPrice, yearlyPrice);
+  const features = publicPlan?.features?.length ? publicPlan.features : FALLBACK_PLAN_META.features;
 
   useEffect(() => {
     if (!isAuthenticated && !loading) {
@@ -117,7 +123,7 @@ const Subscription = () => {
       <PageHeader>
         <PageTitle>Subscription</PageTitle>
         <PageSubtitle>
-          Manage your CONTRACTOR PRO subscription
+          Manage your {planName} subscription
         </PageSubtitle>
       </PageHeader>
 
@@ -140,12 +146,25 @@ const Subscription = () => {
           <StatusDetails>
             <StatusDetailRow>
               <StatusDetailLabel>Plan</StatusDetailLabel>
-              <StatusDetailValue>{subscription.plan || PLAN.name}</StatusDetailValue>
+              <StatusDetailValue>{planName}</StatusDetailValue>
             </StatusDetailRow>
             <StatusDetailRow>
               <StatusDetailLabel>Billing Cycle</StatusDetailLabel>
               <StatusDetailValue>{subscription.billingCycle || "—"}</StatusDetailValue>
             </StatusDetailRow>
+            {subPricing.amount !== null && (
+              <StatusDetailRow>
+                <StatusDetailLabel>Amount</StatusDetailLabel>
+                <StatusDetailValue>
+                  {formatCurrency(subPricing.amount, currency)}
+                  {subPricing.billingCycle === "YEARLY"
+                    ? "/year"
+                    : subPricing.billingCycle === "MONTHLY"
+                      ? "/month"
+                      : ""}
+                </StatusDetailValue>
+              </StatusDetailRow>
+            )}
             <StatusDetailRow>
               <StatusDetailLabel>Start Date</StatusDetailLabel>
               <StatusDetailValue>{formatDate(subscription.startDate)}</StatusDetailValue>
@@ -180,10 +199,14 @@ const Subscription = () => {
           <ActionButtons>
             <ActionButton onClick={() => handleSubscribe("MONTHLY")}>
               <FiCreditCard />
-              Subscribe Monthly — ₹{PLAN.monthlyPrice.toLocaleString("en-IN")}/mo
+              {monthlyPrice !== null
+                ? `Subscribe Monthly — ${formatCurrency(monthlyPrice, currency)}/mo`
+                : "Subscribe Monthly"}
             </ActionButton>
             <ActionButtonSecondary onClick={() => handleSubscribe("YEARLY")}>
-              Subscribe Yearly — ₹{PLAN.annualPrice.toLocaleString("en-IN")}/yr
+              {yearlyPrice !== null
+                ? `Subscribe Yearly — ${formatCurrency(yearlyPrice, currency)}/yr`
+                : "Subscribe Yearly"}
             </ActionButtonSecondary>
           </ActionButtons>
         </StatusCard>
@@ -199,10 +222,14 @@ const Subscription = () => {
           <ActionButtons>
             <ActionButton onClick={() => handleSubscribe("MONTHLY")}>
               <FiCreditCard />
-              Subscribe Monthly — ₹{PLAN.monthlyPrice.toLocaleString("en-IN")}/mo
+              {monthlyPrice !== null
+                ? `Subscribe Monthly — ${formatCurrency(monthlyPrice, currency)}/mo`
+                : "Subscribe Monthly"}
             </ActionButton>
             <ActionButtonSecondary onClick={() => handleSubscribe("YEARLY")}>
-              Subscribe Yearly — ₹{PLAN.annualPrice.toLocaleString("en-IN")}/yr
+              {yearlyPrice !== null
+                ? `Subscribe Yearly — ${formatCurrency(yearlyPrice, currency)}/yr`
+                : "Subscribe Yearly"}
             </ActionButtonSecondary>
           </ActionButtons>
         </StatusCard>
@@ -211,7 +238,7 @@ const Subscription = () => {
       {!subscription && !loading && (
         <StatusCard>
           <StatusBadge>No Subscription</StatusBadge>
-          <StatusTitle>Get started with {PLAN.name}</StatusTitle>
+          <StatusTitle>Get started with {planName}</StatusTitle>
           <StatusDescription>
             Start your 7-day free trial today.
           </StatusDescription>
@@ -227,7 +254,7 @@ const Subscription = () => {
       <FeaturesCard>
         <FeaturesTitle>What&apos;s included</FeaturesTitle>
         <FeaturesList>
-          {PLAN.features.map((feature) => (
+          {features.map((feature) => (
             <FeatureItem key={feature}>
               <FeatureIcon>
                 <FiCheck />
@@ -239,20 +266,42 @@ const Subscription = () => {
       </FeaturesCard>
 
       <PricingSummary>
-        <PricingRow>
-          <PricingLabel>Monthly</PricingLabel>
-          <PricingValue>₹{PLAN.monthlyPrice.toLocaleString("en-IN")}/month</PricingValue>
-        </PricingRow>
-        <PricingRow>
-          <PricingLabel>Annual</PricingLabel>
-          <PricingValue>₹{PLAN.annualPrice.toLocaleString("en-IN")}/year</PricingValue>
-        </PricingRow>
-        <PricingTotal>
-          <PricingLabel>Annual savings</PricingLabel>
-          <PricingValue style={{ color: "var(--success)" }}>
-            ₹{(PLAN.monthlyPrice * 12 - PLAN.annualPrice).toLocaleString("en-IN")}
-          </PricingValue>
-        </PricingTotal>
+        {plansLoading ? (
+          <PricingRow>
+            <PricingLabel>Pricing</PricingLabel>
+            <PricingValue>Loading...</PricingValue>
+          </PricingRow>
+        ) : monthlyPrice === null && yearlyPrice === null ? (
+          <PricingRow>
+            <PricingLabel>Pricing unavailable</PricingLabel>
+            <RetryButton type="button" onClick={retryPlans}>
+              <FiRefreshCw /> Retry
+            </RetryButton>
+          </PricingRow>
+        ) : (
+          <>
+            {monthlyPrice !== null && (
+              <PricingRow>
+                <PricingLabel>Monthly</PricingLabel>
+                <PricingValue>{formatCurrency(monthlyPrice, currency)}/month</PricingValue>
+              </PricingRow>
+            )}
+            {yearlyPrice !== null && (
+              <PricingRow>
+                <PricingLabel>Annual</PricingLabel>
+                <PricingValue>{formatCurrency(yearlyPrice, currency)}/year</PricingValue>
+              </PricingRow>
+            )}
+            {metrics.hasSavings && (
+              <PricingTotal>
+                <PricingLabel>Annual savings</PricingLabel>
+                <PricingValue style={{ color: "var(--success)" }}>
+                  {formatCurrency(metrics.annualSavings, currency)} ({metrics.savingsPercentage}% off)
+                </PricingValue>
+              </PricingTotal>
+            )}
+          </>
+        )}
       </PricingSummary>
 
       <GuaranteeText>

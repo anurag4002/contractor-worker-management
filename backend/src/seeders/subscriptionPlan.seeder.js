@@ -35,7 +35,7 @@ const seedSubscriptionPlans = async () => {
 
   await SubscriptionPlan.findOneAndUpdate(
     { code: 'CONTRACTOR_PRO' },
-    contractorProPlan,
+    { $setOnInsert: contractorProPlan },
     {
       upsert: true,
       returnDocument: 'after',

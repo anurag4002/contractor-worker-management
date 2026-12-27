@@ -6,6 +6,7 @@ import {
 
 import { useAuth } from "../context/AuthContext";
 import { useSubscription } from "../context/SubscriptionContext";
+import RouteFallback from "../components/common/RouteFallback";
 
 const ProtectedRoute = () => {
   const {
@@ -22,20 +23,7 @@ const ProtectedRoute = () => {
   const location = useLocation();
 
   if (loading || subscriptionLoading) {
-    return (
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          height: "100vh",
-          fontSize: "1.2rem",
-          fontWeight: "500",
-        }}
-      >
-        Loading...
-      </div>
-    );
+    return <RouteFallback fullHeight label="Loading..." />;
   }
 
   const isPublicRoute =
@@ -66,6 +54,15 @@ const ProtectedRoute = () => {
     location.pathname === "/onboarding/success";
 
   const isCheckoutRoute = location.pathname === "/checkout";
+
+  if (isSuperAdmin && isOnboardingRoute) {
+    return (
+      <Navigate
+        to="/super-admin/dashboard"
+        replace
+      />
+    );
+  }
 
   if (!isSuperAdmin && isExpired() && !isSubscriptionRoute && !isOnboardingRoute && !isCheckoutRoute) {
     return (

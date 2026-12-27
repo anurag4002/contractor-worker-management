@@ -23,6 +23,8 @@ import {
 
 import { useSubscription } from "../../context/SubscriptionContext";
 import { useAuth } from "../../context/AuthContext";
+import { useSubscriptionPlans } from "../../hooks/useSubscriptionPlans";
+import { formatCurrency } from "../../utils/subscriptionPricing";
 
 const MOBILE_QUERY = "(max-width: 768px)";
 
@@ -68,6 +70,10 @@ const DashboardLayout = () => {
     user?.role === "SUPER_ADMIN" || user?.role?.code === "SUPER_ADMIN";
 
   const showBanner = subscription && !isSuperAdmin;
+  const expired = showBanner ? isExpired() : false;
+  const { plan: publicPlan } = useSubscriptionPlans({
+    enabled: Boolean(showBanner && expired),
+  });
 
   if (!showBanner) {
     return (
@@ -87,8 +93,15 @@ const DashboardLayout = () => {
     );
   }
 
-  const expired = isExpired();
   const daysRemaining = getDaysRemaining();
+  const monthlyPriceLabel =
+    publicPlan?.monthlyPrice !== null && publicPlan?.monthlyPrice !== undefined
+      ? `Subscribe Monthly — ${formatCurrency(publicPlan.monthlyPrice, publicPlan.currency)}/mo`
+      : "Subscribe Monthly";
+  const yearlyPriceLabel =
+    publicPlan?.yearlyPrice !== null && publicPlan?.yearlyPrice !== undefined
+      ? `Subscribe Annual — ${formatCurrency(publicPlan.yearlyPrice, publicPlan.currency)}/yr`
+      : "Subscribe Annual";
 
   return (
     <LayoutWrapper>
@@ -130,11 +143,11 @@ const DashboardLayout = () => {
               <TrialBannerActions>
                 <TrialBannerButton onClick={() => navigate("/checkout", { state: { billingCycle: "MONTHLY" } })}>
                   <FiCreditCard />
-                  Subscribe Monthly — ₹2,499/mo
+                  {monthlyPriceLabel}
                 </TrialBannerButton>
                 <TrialBannerButtonSecondary onClick={() => navigate("/checkout", { state: { billingCycle: "YEARLY" } })}>
                   <FiCreditCard />
-                  Subscribe Annual — ₹24,999/yr
+                  {yearlyPriceLabel}
                 </TrialBannerButtonSecondary>
               </TrialBannerActions>
             </TrialBannerContent>

@@ -787,6 +787,44 @@ export const PlanPrice = styled.span`
   white-space: nowrap;
 `;
 
+export const PlanPriceSkeleton = styled.span`
+  display: inline-block;
+  width: 6.25rem;
+  height: 1rem;
+  border-radius: 0.35rem;
+  background: var(--border);
+  opacity: 0.6;
+`;
+
+export const PlanPriceUnavailable = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+`;
+
+export const PlanRetryButton = styled.button`
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--primary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.2rem 0.55rem;
+  border-radius: 0.4rem;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+`;
+
 export const TrialBadge = styled.span`
   font-size: 0.72rem;
   font-weight: 700;
