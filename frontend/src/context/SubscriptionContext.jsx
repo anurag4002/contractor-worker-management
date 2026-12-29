@@ -1,8 +1,10 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
-  useCallback,
+  useMemo,
+  useRef,
   useState,
 } from "react";
 
@@ -11,79 +13,233 @@ import { useAuth } from "../context/AuthContext";
 
 const SubscriptionContext = createContext(null);
 
+const normalizeTenantId = (user) => {
+  const rawTenant = user?.tenantId ?? user?.tenant ?? null;
+  if (!rawTenant) return null;
+  if (typeof rawTenant === "object") {
+    return rawTenant._id || rawTenant.id || null;
+  }
+  return String(rawTenant);
+};
+
+const normalizeUserId = (user) => {
+  const rawId = user?._id || user?.id || null;
+  return rawId ? String(rawId) : null;
+};
+
+const normalizeRoleCode = (user) => {
+  if (!user?.role) return null;
+  if (typeof user.role === "string") return user.role;
+  return user.role.code || null;
+};
+
+const isCanceledError = (err) =>
+  err?.code === "ERR_CANCELED" ||
+  err?.name === "CanceledError" ||
+  err?.name === "AbortError";
+
 export const SubscriptionProvider = ({ children }) => {
-  const { user, isAuthenticated, loading: authLoading, clearLocalSession } = useAuth();
+  const { user, isAuthenticated, loading: authLoading, sessionEpoch = 0, clearLocalSession } = useAuth();
 
-  const tenantId = user?.tenantId || user?.tenant || null;
-  const isSuperAdmin = user?.role === "SUPER_ADMIN" || user?.role?.code === "SUPER_ADMIN";
+  const userId = normalizeUserId(user);
+  const tenantId = normalizeTenantId(user);
+  const roleCode = normalizeRoleCode(user);
+  const isSuperAdmin = roleCode === "SUPER_ADMIN";
 
-  const [subscription, setSubscription] = useState(null);
-  const [loading, setLoading] = useState(() => {
-    if (authLoading) return true;
-    if (!isAuthenticated) return false;
-    if (isSuperAdmin) return false;
-    if (!tenantId) return false;
-    return true;
+  const identityKey =
+    !authLoading && isAuthenticated && userId
+      ? `${sessionEpoch}:${userId}:${tenantId || "no-tenant"}:${roleCode || "no-role"}`
+      : null;
+
+  const requiresSubscription = Boolean(identityKey && !isSuperAdmin && tenantId);
+
+  const [subscriptionState, setSubscriptionState] = useState({
+    identityKey: null,
+    data: null,
+    error: null,
   });
-  const [error, setError] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const fetchSubscription = useCallback(async () => {
-    if (authLoading) return;
+  const activeRequestIdRef = useRef(0);
+  const abortControllerRef = useRef(null);
+  const inFlightRef = useRef({ identityKey: null, promise: null });
+  const latestIdentityRef = useRef(identityKey);
+  const resolvedIdentityRef = useRef(null);
 
-    if (!isAuthenticated) {
-      setSubscription(null);
-      setLoading(false);
-      return;
+  latestIdentityRef.current = identityKey;
+  resolvedIdentityRef.current = subscriptionState.identityKey;
+
+  const abortActiveRequest = useCallback(() => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
     }
+    inFlightRef.current = { identityKey: null, promise: null };
+  }, []);
 
-    if (isSuperAdmin) {
-      setSubscription(null);
-      setLoading(false);
-      return;
-    }
+  const fetchSubscription = useCallback(
+    async ({ force = false } = {}) => {
+      if (authLoading) return;
 
-    if (!tenantId) {
-      setSubscription(null);
-      setLoading(false);
-      return;
-    }
-
-    try {
-      setLoading(true);
-      setError(null);
-      const data = await subscriptionService.getCurrentSubscription();
-      setSubscription(data);
-    } catch (err) {
-      const status = err?.response?.status;
-
-      if (status === 401 || err?._sessionExpiredHandled) {
-        setError('Authentication expired. Please log in again.');
-        setSubscription(null);
-        clearLocalSession();
-      } else if (status === 403) {
-        setError('You do not have permission to view subscription details.');
-        setSubscription(null);
-      } else if (status === 404) {
-        setSubscription(null);
-      } else {
-        setError(err);
-        setSubscription(null);
+      if (!identityKey || isSuperAdmin || !tenantId) {
+        abortActiveRequest();
+        activeRequestIdRef.current += 1;
+        setSubscriptionState({
+          identityKey,
+          data: null,
+          error: null,
+        });
+        setRefreshing(false);
+        return;
       }
-    } finally {
-      setLoading(false);
-    }
-  }, [isAuthenticated, isSuperAdmin, tenantId, authLoading, clearLocalSession]);
+
+      if (
+        !force &&
+        inFlightRef.current.promise &&
+        inFlightRef.current.identityKey === identityKey
+      ) {
+        return inFlightRef.current.promise;
+      }
+
+      abortActiveRequest();
+
+      const requestId = ++activeRequestIdRef.current;
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      const requestIdentity = identityKey;
+      const isInitialForIdentity = resolvedIdentityRef.current !== requestIdentity;
+
+      if (!isInitialForIdentity) {
+        setRefreshing(true);
+      }
+
+      const promise = (async () => {
+        try {
+          const data = await subscriptionService.getCurrentSubscription({
+            signal: controller.signal,
+          });
+
+          if (
+            controller.signal.aborted ||
+            requestId !== activeRequestIdRef.current ||
+            latestIdentityRef.current !== requestIdentity
+          ) {
+            return;
+          }
+
+          setSubscriptionState({
+            identityKey: requestIdentity,
+            data,
+            error: null,
+          });
+        } catch (err) {
+          if (
+            isCanceledError(err) ||
+            controller.signal.aborted ||
+            requestId !== activeRequestIdRef.current ||
+            latestIdentityRef.current !== requestIdentity
+          ) {
+            return;
+          }
+
+          const status = err?.response?.status;
+
+          if (status === 401 || err?._sessionExpiredHandled) {
+            setSubscriptionState({
+              identityKey: null,
+              data: null,
+              error: "Authentication expired. Please log in again.",
+            });
+            clearLocalSession();
+          } else if (status === 403) {
+            setSubscriptionState({
+              identityKey: requestIdentity,
+              data: null,
+              error: "You do not have permission to view subscription details.",
+            });
+          } else if (status === 404) {
+            setSubscriptionState({
+              identityKey: requestIdentity,
+              data: null,
+              error: null,
+            });
+          } else if (!isInitialForIdentity) {
+            // Transient background refresh failure preserves last confirmed subscription
+            // for the same identity while surfacing the refresh error.
+            setSubscriptionState((prev) =>
+              prev.identityKey === requestIdentity
+                ? { ...prev, error: err }
+                : { identityKey: requestIdentity, data: null, error: err }
+            );
+          } else {
+            setSubscriptionState({
+              identityKey: requestIdentity,
+              data: null,
+              error: err,
+            });
+          }
+        } finally {
+          if (inFlightRef.current.promise === promise) {
+            inFlightRef.current = { identityKey: null, promise: null };
+          }
+          if (abortControllerRef.current === controller) {
+            abortControllerRef.current = null;
+          }
+          if (
+            requestId === activeRequestIdRef.current &&
+            latestIdentityRef.current === requestIdentity
+          ) {
+            setRefreshing(false);
+          }
+        }
+      })();
+
+      inFlightRef.current = { identityKey: requestIdentity, promise };
+      return promise;
+    },
+    [
+      authLoading,
+      identityKey,
+      isSuperAdmin,
+      tenantId,
+      abortActiveRequest,
+      clearLocalSession,
+    ]
+  );
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchSubscription();
   }, [fetchSubscription]);
 
-  const refreshSubscription = async () => {
-    await fetchSubscription();
-  };
+  useEffect(() => {
+    return () => {
+      abortActiveRequest();
+      activeRequestIdRef.current += 1;
+    };
+  }, [abortActiveRequest]);
 
-  const isTrialActive = () => {
+  const refreshSubscription = useCallback(async () => {
+    await fetchSubscription({ force: true });
+  }, [fetchSubscription]);
+
+  const subscription =
+    requiresSubscription && subscriptionState.identityKey === identityKey
+      ? subscriptionState.data
+      : null;
+
+  const error =
+    requiresSubscription && subscriptionState.identityKey === identityKey
+      ? subscriptionState.error
+      : !identityKey && subscriptionState.identityKey === null
+        ? subscriptionState.error
+        : null;
+
+  const loading = Boolean(
+    authLoading ||
+      (requiresSubscription && subscriptionState.identityKey !== identityKey)
+  );
+
+  const isTrialActive = useCallback(() => {
     if (!subscription) return false;
     if (subscription.status !== "TRIAL") return false;
     if (!subscription.trialEnd) return false;
@@ -91,9 +247,9 @@ export const SubscriptionProvider = ({ children }) => {
     const now = new Date();
     const trialEnd = new Date(subscription.trialEnd);
     return now < trialEnd;
-  };
+  }, [subscription]);
 
-  const isTrialExpired = () => {
+  const isTrialExpired = useCallback(() => {
     if (!subscription) return false;
     if (subscription.status !== "TRIAL") return false;
     if (!subscription.trialEnd) return false;
@@ -101,9 +257,9 @@ export const SubscriptionProvider = ({ children }) => {
     const now = new Date();
     const trialEnd = new Date(subscription.trialEnd);
     return now >= trialEnd;
-  };
+  }, [subscription]);
 
-  const isExpired = () => {
+  const isExpired = useCallback(() => {
     if (!subscription) return true;
     return (
       subscription.status === "EXPIRED" ||
@@ -112,34 +268,34 @@ export const SubscriptionProvider = ({ children }) => {
       subscription.status === "CANCELLED" ||
       isTrialExpired()
     );
-  };
+  }, [subscription, isTrialExpired]);
 
-  const isActive = () => {
+  const isActive = useCallback(() => {
     if (!subscription) return false;
     return subscription.status === "ACTIVE" || isTrialActive();
-  };
+  }, [subscription, isTrialActive]);
 
-  const isPaymentFailed = () => {
+  const isPaymentFailed = useCallback(() => {
     if (!subscription) return false;
     return subscription.status === "PAYMENT_FAILED";
-  };
+  }, [subscription]);
 
-  const isGracePeriod = () => {
+  const isGracePeriod = useCallback(() => {
     if (!subscription) return false;
     return subscription.status === "GRACE_PERIOD";
-  };
+  }, [subscription]);
 
-  const isSuspended = () => {
+  const isSuspended = useCallback(() => {
     if (!subscription) return false;
     return subscription.status === "SUSPENDED";
-  };
+  }, [subscription]);
 
-  const isCancelled = () => {
+  const isCancelled = useCallback(() => {
     if (!subscription) return false;
     return subscription.status === "CANCELLED";
-  };
+  }, [subscription]);
 
-  const getDaysRemaining = () => {
+  const getDaysRemaining = useCallback(() => {
     if (!subscription) return 0;
 
     if (subscription.status === "TRIAL" && subscription.trialEnd) {
@@ -169,27 +325,47 @@ export const SubscriptionProvider = ({ children }) => {
     }
 
     return 0;
-  };
+  }, [subscription]);
+
+  const contextValue = useMemo(
+    () => ({
+      subscription,
+      loading,
+      refreshing,
+      error,
+      refreshSubscription,
+      isTrialActive,
+      isTrialExpired,
+      isExpired,
+      isActive,
+      isPaymentFailed,
+      isGracePeriod,
+      isSuspended,
+      isCancelled,
+      getDaysRemaining,
+      isSuperAdmin,
+    }),
+    [
+      subscription,
+      loading,
+      refreshing,
+      error,
+      refreshSubscription,
+      isTrialActive,
+      isTrialExpired,
+      isExpired,
+      isActive,
+      isPaymentFailed,
+      isGracePeriod,
+      isSuspended,
+      isCancelled,
+      getDaysRemaining,
+      isSuperAdmin,
+    ]
+  );
 
   return (
-    <SubscriptionContext.Provider
-      value={{
-        subscription,
-        loading,
-        error,
-        refreshSubscription,
-        isTrialActive,
-        isTrialExpired,
-        isExpired,
-        isActive,
-        isPaymentFailed,
-        isGracePeriod,
-        isSuspended,
-        isCancelled,
-        getDaysRemaining,
-        isSuperAdmin,
-      }}
-    >
+    <SubscriptionContext.Provider value={contextValue}>
       {children}
     </SubscriptionContext.Provider>
   );
