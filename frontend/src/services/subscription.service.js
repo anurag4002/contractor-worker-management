@@ -1,8 +1,8 @@
 import axios from "../api/axios";
 
 const subscriptionService = {
-  getCurrentSubscription: async () => {
-    const { data } = await axios.get("/subscriptions/current");
+  getCurrentSubscription: async (config = {}) => {
+    const { data } = await axios.get("/subscriptions/current", config);
 
     return data.data;
   },

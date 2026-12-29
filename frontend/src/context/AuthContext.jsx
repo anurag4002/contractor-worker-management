@@ -1,7 +1,10 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
+  useMemo,
+  useRef,
   useState,
 } from "react";
 
@@ -50,6 +53,16 @@ const isJwtExpired = (token) => {
 const hasUsableStoredUser = (candidate) =>
   Boolean(candidate && (candidate._id || candidate.id) && candidate.role);
 
+const clearAuthStorage = () => {
+  localStorage.removeItem("token");
+  localStorage.removeItem("accessToken");
+  localStorage.removeItem("jwt");
+  localStorage.removeItem("authToken");
+  localStorage.removeItem("refreshToken");
+  localStorage.removeItem("user");
+  sessionStorage.clear();
+};
+
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
     const token = getStoredAccessToken();
@@ -81,28 +94,24 @@ export const AuthProvider = ({ children }) => {
     return true;
   });
   const [pendingGoogleRegistration, setPendingGoogleRegistration] = useState(null);
+  const [sessionEpoch, setSessionEpoch] = useState(0);
+  const lastTokenRef = useRef(getStoredAccessToken());
 
-  const clearAuthStorage = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("jwt");
-    localStorage.removeItem("authToken");
-    localStorage.removeItem("refreshToken");
-    localStorage.removeItem("user");
-    sessionStorage.clear();
-  };
-
-  const clearLocalSession = () => {
+  const clearLocalSession = useCallback(() => {
     clearAuthStorage();
+    lastTokenRef.current = null;
     setPendingGoogleRegistration(null);
     setUser(null);
     setHasValidSession(false);
-  };
+    setSessionEpoch((prev) => prev + 1);
+  }, []);
 
   useEffect(() => {
     const handleAuthCleared = () => {
+      lastTokenRef.current = null;
       setUser(null);
       setHasValidSession(false);
+      setSessionEpoch((prev) => prev + 1);
     };
 
     const syncFromStorage = () => {
@@ -111,14 +120,21 @@ export const AuthProvider = ({ children }) => {
       const parsedUser = parseStoredUser();
 
       if (!token && !refreshToken) {
+        lastTokenRef.current = null;
         setUser(null);
         setHasValidSession(false);
+        setSessionEpoch((prev) => prev + 1);
         return;
       }
 
       if (token && !isJwtExpired(token) && hasUsableStoredUser(parsedUser)) {
+        const tokenChanged = token !== lastTokenRef.current;
+        lastTokenRef.current = token;
         setUser(parsedUser);
         setHasValidSession(true);
+        if (tokenChanged) {
+          setSessionEpoch((prev) => prev + 1);
+        }
       }
     };
 
@@ -213,7 +229,7 @@ export const AuthProvider = ({ children }) => {
     };
   }, []);
 
-  const checkAdmin = async () => {
+  const checkAdmin = useCallback(async () => {
     try {
       const response = await authService.checkAdmin();
       return response.data.adminExists;
@@ -221,13 +237,13 @@ export const AuthProvider = ({ children }) => {
       console.error(error);
       return true;
     }
-  };
+  }, []);
 
-  const clearGoogleRegistration = () => {
+  const clearGoogleRegistration = useCallback(() => {
     setPendingGoogleRegistration(null);
-  };
+  }, []);
 
-  const startGoogleRegistration = ({ credential, profile }) => {
+  const startGoogleRegistration = useCallback(({ credential, profile }) => {
     const normalizedCredential =
       typeof credential === "string" ? credential.trim() : "";
     const email =
@@ -248,9 +264,9 @@ export const AuthProvider = ({ children }) => {
     });
 
     return true;
-  };
+  }, []);
 
-  const persistAuthSession = (response) => {
+  const persistAuthSession = useCallback((response) => {
     const authPayload = response?.data?.data || response?.data || response || {};
     const { user, accessToken, refreshToken } = authPayload;
 
@@ -267,14 +283,16 @@ export const AuthProvider = ({ children }) => {
 
     if (user) {
       localStorage.setItem("user", JSON.stringify(user));
+      lastTokenRef.current = accessToken || getStoredAccessToken();
       setUser(user);
-      setHasValidSession(Boolean(accessToken || getStoredAccessToken()));
+      setHasValidSession(Boolean(lastTokenRef.current));
+      setSessionEpoch((prev) => prev + 1);
     }
 
     return authPayload;
-  };
+  }, []);
 
-  const login = async (payload) => {
+  const login = useCallback(async (payload) => {
     clearAuthStorage();
     clearGoogleRegistration();
 
@@ -282,9 +300,9 @@ export const AuthProvider = ({ children }) => {
     persistAuthSession(response);
 
     return response;
-  };
+  }, [clearGoogleRegistration, persistAuthSession]);
 
-  const googleLogin = async (credential) => {
+  const googleLogin = useCallback(async (credential) => {
     clearAuthStorage();
     setUser(null);
 
@@ -304,17 +322,17 @@ export const AuthProvider = ({ children }) => {
     persistAuthSession(response);
 
     return response;
-  };
+  }, [clearGoogleRegistration, persistAuthSession]);
 
-  const register = async (payload) => {
+  const register = useCallback(async (payload) => {
     const response = await authService.register(payload);
     clearGoogleRegistration();
     persistAuthSession(response);
 
     return response;
-  };
+  }, [clearGoogleRegistration, persistAuthSession]);
 
-  const googleRegister = async (payload) => {
+  const googleRegister = useCallback(async (payload) => {
     const credential =
       typeof pendingGoogleRegistration?.credential === "string"
         ? pendingGoogleRegistration.credential.trim()
@@ -350,30 +368,30 @@ export const AuthProvider = ({ children }) => {
     clearGoogleRegistration();
 
     return response;
-  };
+  }, [pendingGoogleRegistration, persistAuthSession, clearGoogleRegistration]);
 
-   const logout = async () => {
+  const logout = useCallback(async () => {
     try {
       await authService.logout();
     } catch (error) {
       console.error(error);
     }
     clearLocalSession();
-  };
+  }, [clearLocalSession]);
 
-  const forgotPassword = async (email) => {
+  const forgotPassword = useCallback(async (email) => {
     return authService.forgotPassword(email);
-  };
+  }, []);
 
-  const resetPassword = async (token, password) => {
+  const resetPassword = useCallback(async (token, password) => {
     return authService.resetPassword(token, password);
-  };
+  }, []);
 
-  const changePassword = async (oldPassword, newPassword) => {
+  const changePassword = useCallback(async (oldPassword, newPassword) => {
     return authService.changePassword(oldPassword, newPassword);
-  };
+  }, []);
 
-  const getProfile = async () => {
+  const getProfile = useCallback(async () => {
     const response = await authService.getProfile();
     const profileUser =
       response?.data?.data || response?.data || null;
@@ -388,9 +406,9 @@ export const AuthProvider = ({ children }) => {
     }
 
     return response;
-  };
+  }, []);
 
-  const linkGoogleAccount = async (credential, currentPassword) => {
+  const linkGoogleAccount = useCallback(async (credential, currentPassword) => {
     const response = await authService.linkGoogleAccount(
       credential,
       currentPassword
@@ -414,9 +432,9 @@ export const AuthProvider = ({ children }) => {
       ...response,
       profile: refreshedProfile,
     };
-  };
+  }, [getProfile]);
 
-  const updateProfile = async (payload) => {
+  const updateProfile = useCallback(async (payload) => {
     const response = await authService.updateProfile(payload);
     const updatedUser = response?.data?.data || response?.data || response || {};
 
@@ -429,32 +447,59 @@ export const AuthProvider = ({ children }) => {
     }
 
     return response;
-  };
+  }, []);
+
+  const isAuthenticated = Boolean(hasValidSession && user);
+
+  const contextValue = useMemo(
+    () => ({
+      user,
+      loading,
+      sessionEpoch,
+      login,
+      googleLogin,
+      pendingGoogleRegistration,
+      startGoogleRegistration,
+      clearGoogleRegistration,
+      register,
+      googleRegister,
+      linkGoogleAccount,
+      logout,
+      clearLocalSession,
+      checkAdmin,
+      forgotPassword,
+      resetPassword,
+      changePassword,
+      getProfile,
+      updateProfile,
+      isAuthenticated,
+    }),
+    [
+      user,
+      loading,
+      sessionEpoch,
+      login,
+      googleLogin,
+      pendingGoogleRegistration,
+      startGoogleRegistration,
+      clearGoogleRegistration,
+      register,
+      googleRegister,
+      linkGoogleAccount,
+      logout,
+      clearLocalSession,
+      checkAdmin,
+      forgotPassword,
+      resetPassword,
+      changePassword,
+      getProfile,
+      updateProfile,
+      isAuthenticated,
+    ]
+  );
 
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        loading,
-        login,
-        googleLogin,
-        pendingGoogleRegistration,
-        startGoogleRegistration,
-        clearGoogleRegistration,
-        register,
-        googleRegister,
-        linkGoogleAccount,
-        logout,
-        clearLocalSession,
-        checkAdmin,
-        forgotPassword,
-        resetPassword,
-        changePassword,
-        getProfile,
-        updateProfile,
-        isAuthenticated: Boolean(hasValidSession && user),
-      }}
-    >
+    <AuthContext.Provider value={contextValue}>
       {children}
     </AuthContext.Provider>
   );
