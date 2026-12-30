@@ -67,8 +67,13 @@ const Header = ({ toggleSidebar }) => {
   return (
     <HeaderContainer>
       <LeftSection>
-        <MenuButton onClick={toggleSidebar}>
-          <FiMenu />
+        <MenuButton
+          type="button"
+          onClick={toggleSidebar}
+          aria-label="Toggle navigation sidebar"
+          title="Toggle navigation sidebar"
+        >
+          <FiMenu aria-hidden="true" />
         </MenuButton>
         <GlobalSearch />
       </LeftSection>
@@ -94,13 +99,23 @@ const Header = ({ toggleSidebar }) => {
           )}
         </div>
 
-        <IconButton onClick={() => navigate("/settings")}>
-          <FiSettings />
+        <IconButton
+          type="button"
+          onClick={() => navigate("/settings")}
+          aria-label="Settings"
+          title="Settings"
+        >
+          <FiSettings aria-hidden="true" />
         </IconButton>
 
         {/* Profile */}
         <div ref={profileRef} style={{ position: "relative" }}>
-          <UserProfile onClick={toggleProfile}>
+          <UserProfile
+            type="button"
+            onClick={toggleProfile}
+            aria-label="User profile menu"
+            aria-expanded={showProfile}
+          >
             <Avatar>
               {user?.fullName ? user.fullName.charAt(0).toUpperCase() : "U"}
             </Avatar>

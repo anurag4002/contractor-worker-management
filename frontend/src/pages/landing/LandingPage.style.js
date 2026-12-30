@@ -1,4 +1,5 @@
 import styled from "styled-components";
+import { Link } from "react-router-dom";
 
 export const PageWrapper = styled.div`
   --landing-header-height: 70px;
@@ -84,14 +85,23 @@ export const NavInner = styled.div`
   }
 `;
 
-export const LogoGroup = styled.div`
+export const LogoGroup = styled(Link)`
   display: flex;
   align-items: center;
   gap: 12px;
+  text-decoration: none;
+  color: inherit;
   cursor: pointer;
   user-select: none;
   min-width: 0;
   flex-shrink: 1;
+  min-height: 44px;
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+    border-radius: 8px;
+  }
 
   @media (max-width: 480px) {
     gap: 8px;
@@ -655,6 +665,11 @@ export const MockTableCard = styled.div`
   width: 100%;
   max-width: 100%;
 
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
   .mock-table-title {
     margin: 0 0 12px;
     font-size: 0.9rem;
@@ -1117,10 +1132,18 @@ export const FooterCol = styled.div`
       margin-bottom: 10px;
 
       a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 24px;
+        padding: 0.25rem 0;
         color: #cbd5e1;
         text-decoration: none;
         font-size: 0.88rem;
         transition: color 200ms ease;
+
+        @media (max-width: 768px) {
+          min-height: 44px;
+        }
 
         &:hover {
           color: #ffffff;

@@ -95,10 +95,10 @@ const PrivacyPolicy = () => {
       <StickyHeader>
         <Container>
           <NavInner>
-            <BrandLink to="/" aria-label="Contractor Worker Management Home">
+            <BrandLink to="/">
               <LogoIcon aria-hidden="true">C</LogoIcon>
               <LogoText>
-                <span>Contractor</span>
+                <span>Contractor </span>
                 <small>Worker Management</small>
               </LogoText>
             </BrandLink>

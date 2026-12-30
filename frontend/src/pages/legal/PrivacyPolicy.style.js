@@ -99,7 +99,7 @@ export const LogoText = styled.div`
     display: block;
     font-size: 0.72rem;
     font-weight: 600;
-    color: var(--text-secondary);
+    color: var(--text);
     text-transform: uppercase;
     letter-spacing: 0.04em;
     white-space: nowrap;
@@ -197,7 +197,7 @@ export const HeroSubtitle = styled.p`
   margin: 0 0 18px;
   max-width: 720px;
   font-size: 1rem;
-  color: var(--text-secondary);
+  color: var(--text);
   line-height: 1.6;
 `;
 
@@ -207,7 +207,7 @@ export const MetaRow = styled.div`
   align-items: center;
   gap: 10px 20px;
   font-size: 0.86rem;
-  color: var(--text-secondary);
+  color: var(--text);
 `;
 
 export const MetaItem = styled.span`
@@ -221,7 +221,7 @@ export const MetaItem = styled.span`
   }
 
   a {
-    color: var(--primary);
+    color: var(--link-color);
     text-decoration: none;
     overflow-wrap: anywhere;
 
@@ -270,7 +270,7 @@ export const TocTitle = styled.h2`
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--text-secondary);
+  color: var(--text);
 `;
 
 export const TocList = styled.ol`
@@ -296,7 +296,7 @@ export const TocLink = styled.a`
   border-radius: 6px;
   font-size: 0.85rem;
   font-weight: 500;
-  color: var(--text-secondary);
+  color: var(--text);
   text-decoration: none;
   transition: background-color 150ms ease, color 150ms ease;
 
@@ -357,7 +357,7 @@ export const PolicySection = styled.section`
   p {
     margin: 0 0 12px;
     font-size: 0.95rem;
-    color: var(--text-secondary);
+    color: var(--text);
 
     &:last-child {
       margin-bottom: 0;
@@ -377,7 +377,7 @@ export const PolicySection = styled.section`
 
   li {
     font-size: 0.94rem;
-    color: var(--text-secondary);
+    color: var(--text);
     line-height: 1.6;
 
     strong {
@@ -387,7 +387,7 @@ export const PolicySection = styled.section`
   }
 
   a {
-    color: var(--primary);
+    color: var(--link-color);
     text-decoration: underline;
     overflow-wrap: anywhere;
 
@@ -414,12 +414,18 @@ export const CalloutBox = styled.div`
   background: var(--surface-secondary);
   border-left: 3px solid var(--primary);
   font-size: 0.92rem;
-  color: var(--text-secondary);
+  color: var(--text);
 
   strong {
     color: var(--text);
     display: block;
     margin-bottom: 4px;
+  }
+
+  a {
+    color: var(--text);
+    font-weight: 600;
+    text-decoration: underline;
   }
 `;
 
@@ -459,7 +465,7 @@ export const DataTableWrapper = styled.div`
 
   td {
     padding: 10px 14px;
-    color: var(--text-secondary);
+    color: var(--text);
     border-bottom: 1px solid var(--border);
     vertical-align: top;
   }
@@ -482,7 +488,7 @@ export const PolicyFooterInner = styled.div`
   justify-content: space-between;
   gap: 12px 24px;
   font-size: 0.85rem;
-  color: var(--text-secondary);
+  color: var(--text);
 `;
 
 export const FooterLinks = styled.div`
@@ -492,12 +498,20 @@ export const FooterLinks = styled.div`
   gap: 16px;
 
   a {
-    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    padding: 0.35rem 0.25rem;
+    color: var(--text);
     text-decoration: none;
     font-weight: 500;
 
+    @media (max-width: 768px) {
+      min-height: 44px;
+    }
+
     &:hover {
-      color: var(--primary);
+      color: var(--link-color);
       text-decoration: underline;
     }
   }

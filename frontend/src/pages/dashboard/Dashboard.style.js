@@ -127,7 +127,7 @@ export const ExportButton = styled.button`
   gap: 0.5rem;
   border: none;
   background: var(--primary);
-  color: var(--text);
+  color: var(--text-on-primary);
   padding: 0.75rem 1.2rem;
   border-radius: 0.75rem;
   cursor: pointer;
@@ -225,7 +225,7 @@ export const ActionCard = styled.button`
 
   &:hover {
     background: var(--primary);
-    color: var(--text);
+    color: var(--text-on-primary);
     border-color: var(--primary);
     transform: translateY(-4px);
     box-shadow: 0 15px 30px rgba(37, 99, 235, 0.2);

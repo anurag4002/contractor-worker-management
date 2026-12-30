@@ -103,11 +103,33 @@ const dashboardPreviewVariants = {
    HELPERS
    ============================================================ */
 
-const splitIntoChars = (text) =>
-  text.split("").map((char, i) => ({
-    id: i,
-    char: char === " " ? "\u00A0" : char,
+const splitIntoWords = (text, lineIndex) => {
+  const words = [];
+  let currentWord = "";
+
+  for (const char of text) {
+    if (char === " ") {
+      if (currentWord) words.push(currentWord);
+      currentWord = "";
+    } else {
+      currentWord += char;
+    }
+  }
+  if (currentWord) words.push(currentWord);
+
+  return words.map((word, wordIndex) => ({
+    id: `heading-line-${lineIndex}-word-${wordIndex}`,
+    chars: [
+      ...word.split("").map((char, charIndex) => ({
+        id: `heading-line-${lineIndex}-word-${wordIndex}-char-${charIndex}`,
+        char,
+      })),
+      ...(wordIndex < words.length - 1
+        ? [{ id: `heading-line-${lineIndex}-word-${wordIndex}-space`, char: "\u00A0" }]
+        : []),
+    ],
   }));
+};
 
 const HEADING_LINES = ["Build Your Workforce", "Management Workspace"];
 
@@ -164,7 +186,10 @@ const useWindowWidth = () => {
    ============================================================ */
 
 const AnimatedHeading = ({ animate, loop }) => {
-  const charLines = useMemo(() => HEADING_LINES.map(splitIntoChars), []);
+  const headingLines = useMemo(
+    () => HEADING_LINES.map((line, lineIdx) => splitIntoWords(line, lineIdx)),
+    []
+  );
   const reducedMotion = useReducedMotion();
 
   useEffect(() => {
@@ -172,31 +197,23 @@ const AnimatedHeading = ({ animate, loop }) => {
 
     let mounted = true;
 
-    const startLoop = async () => {
-      await new Promise((r) => setTimeout(r, 100));
+    const runOnce = async () => {
+      await animate.start("visible");
       if (!mounted) return;
-
-      while (mounted) {
-        await animate.start("hidden");
-        await new Promise((r) => setTimeout(r, 300));
-        if (!mounted) return;
-        await animate.start("visible");
-        await new Promise((r) => setTimeout(r, 3200));
-        if (!mounted) return;
-      }
     };
 
-    startLoop();
+    runOnce();
 
     return () => {
       mounted = false;
+      animate.stop();
     };
   }, [loop, animate, reducedMotion]);
 
   if (reducedMotion) {
     return (
       <div style={{ display: "block", maxWidth: "100%" }}>
-        {charLines.map((chars, lineIdx) => (
+        {headingLines.map((words, lineIdx) => (
           <div
             key={lineIdx}
             style={{
@@ -212,8 +229,12 @@ const AnimatedHeading = ({ animate, loop }) => {
               maxWidth: "100%",
             }}
           >
-            {chars.map(({ id, char }) => (
-              <span key={id} style={{ display: "inline-block", whiteSpace: "pre" }}>{char}</span>
+            {words.map((word) => (
+              <span key={word.id} style={{ display: "inline-block", whiteSpace: "nowrap" }}>
+                {word.chars.map(({ id, char }) => (
+                  <span key={id} style={{ display: "inline-block", whiteSpace: "pre" }}>{char}</span>
+                ))}
+              </span>
             ))}
           </div>
         ))}
@@ -228,7 +249,7 @@ const AnimatedHeading = ({ animate, loop }) => {
       animate={animate}
       style={{ display: "block", maxWidth: "100%" }}
     >
-      {charLines.map((chars, lineIdx) => (
+      {headingLines.map((words, lineIdx) => (
         <div
           key={lineIdx}
           style={{
@@ -244,14 +265,18 @@ const AnimatedHeading = ({ animate, loop }) => {
             maxWidth: "100%",
           }}
         >
-          {chars.map(({ id, char }) => (
-            <motion.span
-              key={id}
-              variants={headingCharVariants}
-              style={{ display: "inline-block", whiteSpace: "pre" }}
-            >
-              {char}
-            </motion.span>
+          {words.map((word) => (
+            <span key={word.id} style={{ display: "inline-block", whiteSpace: "nowrap" }}>
+              {word.chars.map(({ id, char }) => (
+                <motion.span
+                  key={id}
+                  variants={headingCharVariants}
+                  style={{ display: "inline-block", whiteSpace: "pre" }}
+                >
+                  {char}
+                </motion.span>
+              ))}
+            </span>
           ))}
         </div>
       ))}

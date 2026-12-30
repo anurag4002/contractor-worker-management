@@ -267,7 +267,7 @@ export const CardHeader = styled.header`
   text-align: center;
 `;
 
-export const CardTitle = styled.h2`
+export const CardTitle = styled.h1`
   margin: 0;
   font-size: 1.75rem;
   font-weight: 800;
@@ -402,6 +402,8 @@ export const RememberLabel = styled.label`
   display: inline-flex;
   align-items: center;
   gap: 0.55rem;
+  min-height: 44px;
+  padding: 0.25rem 0.25rem 0.25rem 0;
   color: var(--text);
   font-size: 0.9rem;
   font-weight: 600;
@@ -410,8 +412,10 @@ export const RememberLabel = styled.label`
   white-space: nowrap;
 
   input {
-    width: 1.05rem;
-    height: 1.05rem;
+    width: 1.5rem;
+    height: 1.5rem;
+    min-width: 24px;
+    min-height: 24px;
     accent-color: var(--primary);
     cursor: pointer;
 
@@ -423,10 +427,18 @@ export const RememberLabel = styled.label`
 `;
 
 export const ForgotLink = styled(Link)`
-  color: var(--primary);
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0.35rem 0.25rem;
+  color: var(--link-color);
   text-decoration: none;
   font-weight: 600;
   white-space: nowrap;
+
+  @media (max-width: 768px) {
+    min-height: 44px;
+  }
 
   &:hover {
     text-decoration: underline;
@@ -536,10 +548,18 @@ export const RegisterLink = styled.div`
 `;
 
 export const RegisterAnchor = styled(Link)`
-  color: var(--primary);
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0.25rem 0.2rem;
+  color: var(--link-color);
   text-decoration: none;
   font-weight: 600;
   white-space: nowrap;
+
+  @media (max-width: 768px) {
+    min-height: 44px;
+  }
 
   &:hover {
     text-decoration: underline;
@@ -554,9 +574,17 @@ export const LoginLinkRow = styled.div`
 `;
 
 export const LoginAnchor = styled(Link)`
-  color: var(--primary);
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0.25rem 0.2rem;
+  color: var(--link-color);
   text-decoration: none;
   font-weight: 600;
+
+  @media (max-width: 768px) {
+    min-height: 44px;
+  }
 
   &:hover {
     text-decoration: underline;
@@ -576,12 +604,20 @@ export const CardFooter = styled.div`
 `;
 
 export const FooterLegalLink = styled(Link)`
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0.25rem 0.25rem;
   color: var(--text-secondary);
   text-decoration: none;
   font-weight: 500;
 
+  @media (max-width: 768px) {
+    min-height: 44px;
+  }
+
   &:hover {
-    color: var(--primary);
+    color: var(--link-color);
     text-decoration: underline;
   }
 `;

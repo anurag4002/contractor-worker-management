@@ -56,7 +56,7 @@ export const SuccessTitle = styled.h1`
 
 export const SuccessMessage = styled.p`
   font-size: 1rem;
-  color: var(--text-secondary);
+  color: var(--text);
   line-height: 1.6;
   margin: 0 0 2rem;
 `;
@@ -78,7 +78,7 @@ export const PlanRow = styled.div`
 
 export const PlanLabel = styled.span`
   font-size: 0.9rem;
-  color: var(--text-secondary);
+  color: var(--text);
   text-align: left;
 `;
 
@@ -149,7 +149,7 @@ export const SecondaryButton = styled.button`
 export const SecondaryLink = styled(Link)`
   display: inline-block;
   font-size: 0.9rem;
-  color: var(--primary);
+  color: var(--link-color);
   text-decoration: none;
   font-weight: 600;
   padding: 0.35rem 0.5rem;

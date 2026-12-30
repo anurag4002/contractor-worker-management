@@ -523,7 +523,7 @@ export const CardHeader = styled.header`
   text-align: center;
 `;
 
-export const CardTitle = styled.h2`
+export const CardTitle = styled.h1`
   margin: 0;
   font-size: clamp(1.4rem, 5vw, 1.75rem);
   font-weight: 800;

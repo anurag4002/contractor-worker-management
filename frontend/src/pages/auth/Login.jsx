@@ -193,10 +193,13 @@ const Login = () => {
     try {
       setIsSubmitting(true);
 
-      const response = await login({
-        email: values.email,
-        password: values.password,
-      });
+      const response = await login(
+        {
+          email: values.email,
+          password: values.password,
+        },
+        { remember: values.remember }
+      );
 
       if (!response || response.error) {
         showError("Unable to log in. Please check your details and try again.");
@@ -230,7 +233,9 @@ const Login = () => {
       googleSubmitLockRef.current = true;
       setIsGoogleSubmitting(true);
 
-      const response = await googleLogin(credential);
+      const response = await googleLogin(credential, {
+        remember: values.remember,
+      });
 
       completeLoginRedirect(response);
     } catch (error) {
@@ -498,7 +503,6 @@ const Login = () => {
                     checked={values.remember}
                     onChange={handleInputChange}
                     disabled={isBusy}
-                    autoComplete="remember-token"
                   />
                   Remember me
                 </RememberLabel>

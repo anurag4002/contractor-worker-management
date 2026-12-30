@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 
 import authService from "../services/auth.service";
+import { getStoredAccessToken } from "../utils/authStorage";
 
 const AuthRedirect = () => {
   const [loading, setLoading] = useState(true);
@@ -10,7 +11,7 @@ const AuthRedirect = () => {
   useEffect(() => {
     const initialize = async () => {
       try {
-        const token = localStorage.getItem("token");
+        const token = getStoredAccessToken();
 
         if (token) {
           setRedirectTo("/dashboard");

@@ -1,6 +1,12 @@
 import axios from "axios";
 import { showError } from "../utils/toastService";
 import { getFriendlyMessage } from "../utils/errorMapper";
+import {
+  clearAuthStorage,
+  getStoredAccessToken,
+  getStoredRefreshToken,
+  setStoredTokens,
+} from "../utils/authStorage";
 
 const PUBLIC_AUTH_PATHS = new Set([
   "/auth/login",
@@ -145,11 +151,8 @@ axiosInstance.interceptors.request.use(
       return config;
     }
 
-    const token =
-      localStorage.getItem("token") ||
-      localStorage.getItem("accessToken") ||
-      localStorage.getItem("jwt") ||
-      localStorage.getItem("authToken");
+    const token = getStoredAccessToken();
+    config._authToken = token || null;
 
     if (token) {
       if (config.headers && typeof config.headers.set === "function") {
@@ -165,12 +168,7 @@ axiosInstance.interceptors.request.use(
 );
 
 const clearStoredAuthCredentials = () => {
-  localStorage.removeItem("token");
-  localStorage.removeItem("accessToken");
-  localStorage.removeItem("jwt");
-  localStorage.removeItem("authToken");
-  localStorage.removeItem("refreshToken");
-  localStorage.removeItem("user");
+  clearAuthStorage();
 };
 
 let refreshPromise = null;
@@ -178,7 +176,7 @@ let refreshPromise = null;
 const refreshAccessTokenSingleFlight = async () => {
   if (!refreshPromise) {
     refreshPromise = (async () => {
-      const refreshToken = localStorage.getItem("refreshToken");
+      const refreshToken = getStoredRefreshToken();
       if (!refreshToken) {
         throw new Error("Refresh token missing");
       }
@@ -195,11 +193,7 @@ const refreshAccessTokenSingleFlight = async () => {
         throw new Error("Invalid refresh token response");
       }
 
-      localStorage.setItem("token", accessToken);
-      localStorage.setItem("accessToken", accessToken);
-      localStorage.removeItem("jwt");
-      localStorage.removeItem("authToken");
-      localStorage.setItem("refreshToken", newRefreshToken);
+      setStoredTokens({ accessToken, refreshToken: newRefreshToken });
 
       return accessToken;
     })().finally(() => {
@@ -236,8 +230,14 @@ axiosInstance.interceptors.response.use(
 
         return axiosInstance(originalRequest);
       } catch (refreshError) {
-        clearStoredAuthCredentials();
-        window.dispatchEvent(new Event("auth-cleared"));
+        const currentToken = getStoredAccessToken();
+        const isStaleSessionRequest =
+          Boolean(originalRequest?._authToken && currentToken && currentToken !== originalRequest._authToken);
+
+        if (!isStaleSessionRequest) {
+          clearStoredAuthCredentials();
+          window.dispatchEvent(new Event("auth-cleared"));
+        }
 
         const markedError = new Error(refreshError.message);
         Object.assign(markedError, refreshError);
