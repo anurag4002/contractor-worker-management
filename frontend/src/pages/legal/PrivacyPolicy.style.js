@@ -426,15 +426,27 @@ export const CalloutBox = styled.div`
 export const DataTableWrapper = styled.div`
   margin: 14px 0;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   border: 1px solid var(--border);
   border-radius: 10px;
   max-width: 100%;
 
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
   table {
     width: 100%;
+    min-width: 600px;
     border-collapse: collapse;
     font-size: 0.88rem;
     text-align: left;
+  }
+
+  th:first-child,
+  td:first-child {
+    min-width: 165px;
   }
 
   th {

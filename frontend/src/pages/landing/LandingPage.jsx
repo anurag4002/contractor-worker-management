@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ScrollReveal } from "./ScrollReveal";
 import { usePrefersReducedMotion } from "../../hooks/useInViewObserver";
@@ -22,10 +22,11 @@ import {
   FiTwitter,
   FiSun,
   FiMoon,
+  FiMenu,
+  FiX,
 } from "react-icons/fi";
 
 import { useTheme } from "../../context/ThemeContext";
-import { ThemeToggle } from "../../layouts/header/Header.style";
 
 import {
   PageWrapper,
@@ -37,6 +38,12 @@ import {
   LogoText,
   NavMenu,
   NavActions,
+  LandingThemeButton,
+  MobileMenuButton,
+  MobileNavPanel,
+  MobileDrawerActions,
+  HeaderLoginButton,
+  HeaderRegisterButton,
   PrimaryButton,
   SecondaryButton,
   HeroSection,
@@ -184,21 +191,68 @@ const LandingPage = () => {
   const { hash } = useLocation();
   const { theme, toggleTheme } = useTheme();
   const shouldReduceMotion = usePrefersReducedMotion();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const headerRef = useRef(null);
+  const menuButtonRef = useRef(null);
 
   const handleLoginClick = () => {
+    setMobileMenuOpen(false);
     navigate("/login");
   };
 
   const handleRegisterClick = () => {
+    setMobileMenuOpen(false);
     navigate("/pricing");
   };
 
   const scrollToSection = (id) => {
+    setMobileMenuOpen(false);
     const element = document.getElementById(id);
     if (element) {
       element.scrollIntoView({ behavior: shouldReduceMotion ? "auto" : "smooth" });
     }
   };
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return undefined;
+
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setMobileMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+
+    const handlePointerDown = (event) => {
+      if (headerRef.current && !headerRef.current.contains(event.target)) {
+        setMobileMenuOpen(false);
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("touchstart", handlePointerDown);
+
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("touchstart", handlePointerDown);
+    };
+  }, [mobileMenuOpen]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return undefined;
+    }
+    const desktopQuery = window.matchMedia("(min-width: 1025px)");
+    const handleViewportChange = (event) => {
+      if (event.matches) {
+        setMobileMenuOpen(false);
+      }
+    };
+    desktopQuery.addEventListener("change", handleViewportChange);
+    return () => desktopQuery.removeEventListener("change", handleViewportChange);
+  }, []);
 
   useEffect(() => {
     if (!hash) return undefined;
@@ -218,7 +272,7 @@ const LandingPage = () => {
   return (
     <PageWrapper>
       {/* STICKY NAVBAR */}
-      <StickyHeader>
+      <StickyHeader ref={headerRef}>
         <Container>
           <NavInner>
             <LogoGroup onClick={() => navigate("/")}>
@@ -238,23 +292,50 @@ const LandingPage = () => {
             </NavMenu>
 
             <NavActions>
-              <ThemeToggle
+              <LandingThemeButton
                 type="button"
                 onClick={toggleTheme}
                 aria-label="Toggle theme"
                 title={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
               >
                 {theme === "light" ? <FiMoon size={18} aria-hidden="true" /> : <FiSun size={18} aria-hidden="true" />}
-              </ThemeToggle>
-              <PrimaryButton type="button" onClick={handleLoginClick}>
+              </LandingThemeButton>
+              <HeaderLoginButton type="button" onClick={handleLoginClick}>
                 Login <FiArrowRight size={16} aria-hidden="true" />
-              </PrimaryButton>
-              <SecondaryButton type="button" onClick={handleRegisterClick}>
+              </HeaderLoginButton>
+              <HeaderRegisterButton type="button" onClick={handleRegisterClick}>
                 Register
-              </SecondaryButton>
+              </HeaderRegisterButton>
+              <MobileMenuButton
+                ref={menuButtonRef}
+                type="button"
+                onClick={() => setMobileMenuOpen((prev) => !prev)}
+                aria-expanded={mobileMenuOpen}
+                aria-controls="landing-mobile-nav"
+                aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+              >
+                {mobileMenuOpen ? <FiX size={20} aria-hidden="true" /> : <FiMenu size={20} aria-hidden="true" />}
+              </MobileMenuButton>
             </NavActions>
           </NavInner>
         </Container>
+
+        {mobileMenuOpen && (
+          <MobileNavPanel id="landing-mobile-nav">
+            <nav aria-label="Mobile navigation">
+              <a href="#features" onClick={(e) => { e.preventDefault(); scrollToSection("features"); }}>Features</a>
+              <a href="#modules" onClick={(e) => { e.preventDefault(); scrollToSection("modules"); }}>Modules</a>
+              <a href="#workflow" onClick={(e) => { e.preventDefault(); scrollToSection("workflow"); }}>Workflow</a>
+              <a href="#why-choose-us" onClick={(e) => { e.preventDefault(); scrollToSection("why-choose-us"); }}>Why Choose Us</a>
+              <a href="#contact" onClick={(e) => { e.preventDefault(); scrollToSection("contact"); }}>Contact</a>
+            </nav>
+            <MobileDrawerActions>
+              <SecondaryButton type="button" onClick={handleRegisterClick} style={{ width: "100%", justifyContent: "center", minHeight: "44px" }}>
+                Register
+              </SecondaryButton>
+            </MobileDrawerActions>
+          </MobileNavPanel>
+        )}
       </StickyHeader>
 
       <main>

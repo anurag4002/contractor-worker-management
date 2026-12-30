@@ -335,7 +335,8 @@ const AnimatedFeatureItem = ({ text, animate }) => {
       <div
         style={{
           display: "flex",
-          alignItems: "center",
+          alignItems: "flex-start",
+          textAlign: "left",
           gap: "0.7rem",
           fontSize: "0.95rem",
           color: "var(--text-secondary)",
@@ -344,9 +345,9 @@ const AnimatedFeatureItem = ({ text, animate }) => {
         }}
       >
         <FiCheckCircle
-          style={{ color: "var(--success)", fontSize: "1.2rem", flexShrink: 0 }}
+          style={{ color: "var(--success)", fontSize: "1.2rem", flexShrink: 0, marginTop: "2px" }}
         />
-        {text}
+        <span>{text}</span>
       </div>
     );
   }
@@ -356,18 +357,24 @@ const AnimatedFeatureItem = ({ text, animate }) => {
       <div
         style={{
           display: "flex",
-          alignItems: "center",
+          alignItems: "flex-start",
+          textAlign: "left",
           gap: "0.7rem",
           fontSize: "0.95rem",
           color: "var(--text-secondary)",
         }}
       >
-        <motion.span variants={checkIconVariants} initial="hidden" animate={animate}>
+        <motion.span
+          variants={checkIconVariants}
+          initial="hidden"
+          animate={animate}
+          style={{ display: "inline-flex", flexShrink: 0, marginTop: "2px" }}
+        >
           <FiCheckCircle
             style={{ color: "var(--success)", fontSize: "1.2rem", flexShrink: 0 }}
           />
         </motion.span>
-        {text}
+        <span>{text}</span>
       </div>
     </motion.div>
   );

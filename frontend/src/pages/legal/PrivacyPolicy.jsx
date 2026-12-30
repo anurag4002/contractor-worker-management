@@ -279,7 +279,11 @@ const PrivacyPolicy = () => {
                 </ul>
 
                 <h3>Temporarily Processed vs. Permanently Stored Google Information</h3>
-                <DataTableWrapper>
+                <DataTableWrapper
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Google user data processing and storage table"
+                >
                   <table>
                     <thead>
                       <tr>

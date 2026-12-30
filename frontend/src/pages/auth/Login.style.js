@@ -168,7 +168,8 @@ export const FeatureList = styled.div`
 
 export const FeatureItem = styled.div`
   display: flex;
-  align-items: center;
+  align-items: flex-start;
+  text-align: left;
   gap: 0.7rem;
   font-size: 0.95rem;
   color: var(--text-secondary);
@@ -177,6 +178,7 @@ export const FeatureItem = styled.div`
     color: var(--success);
     font-size: 1.2rem;
     flex-shrink: 0;
+    margin-top: 2px;
   }
 `;
 

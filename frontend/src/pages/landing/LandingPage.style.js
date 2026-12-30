@@ -1,6 +1,7 @@
 import styled from "styled-components";
 
 export const PageWrapper = styled.div`
+  --landing-header-height: 70px;
   min-height: 100vh;
   background-color: var(--bg);
   color: var(--text);
@@ -10,6 +11,10 @@ export const PageWrapper = styled.div`
   overflow-y: visible;
   width: 100%;
   max-width: 100%;
+
+  @media (max-width: 480px) {
+    --landing-header-height: 60px;
+  }
 
   @supports (overflow: clip) {
     overflow-x: clip;
@@ -25,6 +30,10 @@ export const Container = styled.div`
 
   @media (max-width: 640px) {
     padding: 0 16px;
+  }
+
+  @media (max-width: 360px) {
+    padding: 0 12px;
   }
 `;
 
@@ -66,13 +75,12 @@ export const NavInner = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 70px;
+  height: var(--landing-header-height, 70px);
   gap: 0.75rem;
   min-width: 0;
 
   @media (max-width: 480px) {
-    height: 60px;
-    gap: 0.5rem;
+    gap: 0.4rem;
   }
 `;
 
@@ -84,6 +92,14 @@ export const LogoGroup = styled.div`
   user-select: none;
   min-width: 0;
   flex-shrink: 1;
+
+  @media (max-width: 480px) {
+    gap: 8px;
+  }
+
+  @media (max-width: 360px) {
+    gap: 6px;
+  }
 `;
 
 export const LogoIcon = styled.div`
@@ -96,7 +112,14 @@ export const LogoIcon = styled.div`
   place-items: center;
   font-weight: 800;
   font-size: 1.15rem;
+  flex-shrink: 0;
   box-shadow: 0 2px 4px rgba(37, 99, 235, 0.2);
+
+  @media (max-width: 360px) {
+    width: 32px;
+    height: 32px;
+    font-size: 1rem;
+  }
 `;
 
 export const LogoText = styled.div`
@@ -124,9 +147,16 @@ export const LogoText = styled.div`
     text-overflow: ellipsis;
   }
 
-  @media (max-width: 380px) {
-    span { font-size: 0.95rem; }
-    small { font-size: 0.65rem; }
+  @media (max-width: 480px) {
+    span { font-size: 0.98rem; }
+  }
+
+  @media (max-width: 560px) {
+    small { display: none; }
+  }
+
+  @media (max-width: 360px) {
+    span { font-size: 0.88rem; }
   }
 `;
 
@@ -140,14 +170,25 @@ export const NavMenu = styled.nav`
     text-decoration: none;
     font-size: 0.92rem;
     font-weight: 600;
+    white-space: nowrap;
     transition: color 200ms ease;
 
     &:hover {
       color: var(--primary);
     }
+
+    &:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 4px;
+      border-radius: 4px;
+    }
   }
 
-  @media (max-width: 868px) {
+  @media (max-width: 1180px) {
+    gap: 20px;
+  }
+
+  @media (max-width: 1024px) {
     display: none;
   }
 `;
@@ -155,11 +196,213 @@ export const NavMenu = styled.nav`
 export const NavActions = styled.div`
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   flex-shrink: 0;
 
   @media (max-width: 480px) {
-    gap: 0.5rem;
+    gap: 6px;
+  }
+
+  @media (max-width: 360px) {
+    gap: 4px;
+  }
+`;
+
+export const LandingThemeButton = styled.button`
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--toggle-border);
+  border-radius: 0.75rem;
+  background: var(--toggle-bg);
+  position: relative;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  cursor: pointer;
+  font-size: 1.15rem;
+  color: var(--text);
+  flex-shrink: 0;
+  transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease;
+
+  &:hover {
+    background: var(--primary);
+    color: #ffffff;
+    border-color: var(--primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+`;
+
+export const MobileMenuButton = styled.button`
+  display: none;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  color: var(--text);
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 200ms ease, border-color 200ms ease;
+
+  &:hover {
+    background: var(--surface-hover);
+    border-color: var(--text-secondary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 1024px) {
+    display: inline-flex;
+  }
+`;
+
+export const MobileNavPanel = styled.div`
+  display: none;
+
+  @media (max-width: 1024px) {
+    display: block;
+    position: fixed;
+    top: var(--landing-header-height, 70px);
+    left: 0;
+    right: 0;
+    z-index: 99;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    box-shadow: var(--shadow-lg);
+    padding: 12px 16px 16px;
+  }
+
+  nav {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    color: var(--text);
+    text-decoration: none;
+    font-size: 0.95rem;
+    font-weight: 600;
+    transition: background-color 150ms ease, color 150ms ease;
+
+    &:hover {
+      background: var(--surface-hover);
+      color: var(--primary);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
+`;
+
+export const MobileDrawerActions = styled.div`
+  display: none;
+
+  @media (max-width: 560px) {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+`;
+
+export const HeaderLoginButton = styled.button`
+  background-color: #2563eb;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 18px;
+  min-height: 44px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: all 200ms ease;
+  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.2);
+  white-space: nowrap;
+  flex-shrink: 0;
+
+  &:hover {
+    background-color: #1d4ed8;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 480px) {
+    padding: 0 12px;
+    font-size: 0.85rem;
+  }
+
+  @media (max-width: 360px) {
+    padding: 0 10px;
+    svg {
+      display: none;
+    }
+  }
+`;
+
+export const HeaderRegisterButton = styled.button`
+  background-color: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 18px;
+  min-height: 44px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: all 200ms ease;
+  white-space: nowrap;
+  flex-shrink: 0;
+
+  &:hover {
+    background-color: var(--surface-hover);
+    border-color: var(--text-secondary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 560px) {
+    display: none;
   }
 `;
 
@@ -447,6 +690,10 @@ export const MockTableCard = styled.div`
 `;
 
 export const MockBadge = styled.span`
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  flex-shrink: 0;
   padding: 3px 8px;
   border-radius: 9999px;
   font-size: 0.72rem;
@@ -531,6 +778,7 @@ export const SectionHeader = styled.div`
    ========================================================================== */
 export const FeaturesSection = styled.section`
   padding: 72px 0;
+  scroll-margin-top: calc(var(--landing-header-height, 70px) + 14px);
 `;
 
 export const FeaturesGrid = styled.div`
@@ -599,6 +847,7 @@ export const ModulesSection = styled.section`
   background: var(--surface);
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
+  scroll-margin-top: calc(var(--landing-header-height, 70px) + 14px);
 `;
 
 export const ModulesGrid = styled.div`
@@ -670,6 +919,7 @@ export const ModuleCard = styled.div`
    ========================================================================== */
 export const WorkflowSection = styled.section`
   padding: 72px 0;
+  scroll-margin-top: calc(var(--landing-header-height, 70px) + 14px);
 `;
 
 export const WorkflowGrid = styled.div`
@@ -729,6 +979,7 @@ export const ComparisonSection = styled.section`
   background: var(--surface);
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
+  scroll-margin-top: calc(var(--landing-header-height, 70px) + 14px);
 `;
 
 export const ComparisonGrid = styled.div`
@@ -824,6 +1075,7 @@ export const Footer = styled.footer`
   color: #9ca3af;
   border-top: 1px solid #1e293b;
   padding: 56px 0 32px;
+  scroll-margin-top: calc(var(--landing-header-height, 70px) + 14px);
 `;
 
 export const FooterGrid = styled.div`
