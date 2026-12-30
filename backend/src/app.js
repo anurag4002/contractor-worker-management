@@ -125,7 +125,11 @@ app.use(requestLogger);
 
 const READINESS_TIMEOUT_MS = 5000;
 const READINESS_PING_MAX_TIME_MS = 3000;
-let inFlightReadiness = null;
+let activeReadinessOp = null;
+
+export const resetReadinessStateForTests = () => {
+  activeReadinessOp = null;
+};
 
 app.get('/api/v1/health', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -136,27 +140,40 @@ app.get('/api/v1/health', (req, res) => {
   });
 });
 
+const getOrCreateReadinessOp = () => {
+  if (!activeReadinessOp) {
+    const op = (async () => {
+      if (mongoose.connection.readyState !== 1) {
+        await connectDatabase({
+          maxRetries: 0,
+          serverSelectionTimeoutMS: 4000,
+        });
+      }
+
+      if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) {
+        throw new Error('Database not ready');
+      }
+
+      await mongoose.connection.db.admin().ping({
+        maxTimeMS: READINESS_PING_MAX_TIME_MS,
+      });
+    })().finally(() => {
+      if (activeReadinessOp === op) {
+        activeReadinessOp = null;
+      }
+    });
+
+    // Prevent unhandled rejection if caller timeout wins before operation settles.
+    op.catch(() => {});
+    activeReadinessOp = op;
+  }
+
+  return activeReadinessOp;
+};
+
 const runBoundedReadinessCheck = async () => {
   let timeoutId;
-  const checkPromise = (async () => {
-    if (mongoose.connection.readyState !== 1) {
-      await connectDatabase({
-        maxRetries: 0,
-        serverSelectionTimeoutMS: 4000,
-      });
-    }
-
-    if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) {
-      throw new Error('Database not ready');
-    }
-
-    await mongoose.connection.db.admin().ping({
-      maxTimeMS: READINESS_PING_MAX_TIME_MS,
-    });
-  })();
-
-  // Prevent unhandled rejection if timeout wins before underlying operation settles.
-  checkPromise.catch(() => {});
+  const opPromise = getOrCreateReadinessOp();
 
   const timeoutPromise = new Promise((_, reject) => {
     timeoutId = setTimeout(() => {
@@ -165,7 +182,7 @@ const runBoundedReadinessCheck = async () => {
   });
 
   try {
-    await Promise.race([checkPromise, timeoutPromise]);
+    await Promise.race([opPromise, timeoutPromise]);
   } finally {
     clearTimeout(timeoutId);
   }
@@ -175,13 +192,7 @@ app.get('/api/v1/ready', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
 
   try {
-    if (!inFlightReadiness) {
-      inFlightReadiness = runBoundedReadinessCheck().finally(() => {
-        inFlightReadiness = null;
-      });
-    }
-
-    await inFlightReadiness;
+    await runBoundedReadinessCheck();
 
     return res.status(200).json({
       success: true,

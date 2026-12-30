@@ -13,6 +13,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let connectionPromise = null;
 let connectionEpoch = 0;
 let listenersRegistered = false;
+let isConnecting = false;
+let activeConnectMaxRetries = null;
 
 const isServerlessRuntime = () => process.env.VERCEL === '1';
 
@@ -22,12 +24,16 @@ export const registerConnectionListeners = () => {
 
   mongoose.connection.on('error', (error) => {
     logger.error(`MongoDB Error: ${error.message}`);
-    connectionPromise = null;
+    if (!isConnecting) {
+      connectionPromise = null;
+    }
   });
 
   mongoose.connection.on('disconnected', () => {
     logger.warn('MongoDB Disconnected');
-    connectionPromise = null;
+    if (!isConnecting) {
+      connectionPromise = null;
+    }
   });
 
   mongoose.connection.on('reconnected', () => {
@@ -98,13 +104,41 @@ const connectDatabase = async (options = {}) => {
   }
 
   if (connectionPromise) {
+    const inFlightMaxRetries = activeConnectMaxRetries;
+    if (options.maxRetries === undefined && inFlightMaxRetries === 0) {
+      const epochBeforeAwait = connectionEpoch;
+      try {
+        return await connectionPromise;
+      } catch (err) {
+        if (epochBeforeAwait !== connectionEpoch) {
+          throw err;
+        }
+        if (mongoose.connection.readyState === 1) {
+          return mongoose;
+        }
+        return connectDatabase(options);
+      }
+    }
     return connectionPromise;
   }
 
+  const isServerless = isServerlessRuntime();
+  const effectiveMaxRetries =
+    options.maxRetries !== undefined
+      ? options.maxRetries
+      : isServerless
+        ? SERVERLESS_MAX_RETRIES
+        : DEFAULT_MAX_RETRIES;
+
   const epoch = connectionEpoch;
+  isConnecting = true;
+  activeConnectMaxRetries = effectiveMaxRetries;
+
   const pending = connectWithRetry(0, { ...options, epoch }).finally(() => {
     if (connectionPromise === pending) {
       connectionPromise = null;
+      isConnecting = false;
+      activeConnectMaxRetries = null;
     }
   });
 
@@ -118,6 +152,8 @@ const connectDatabase = async (options = {}) => {
 export const disconnectDatabase = async () => {
   connectionEpoch += 1;
   connectionPromise = null;
+  isConnecting = false;
+  activeConnectMaxRetries = null;
 
   try {
     await mongoose.disconnect();
@@ -130,6 +166,8 @@ export const disconnectDatabase = async () => {
 export const resetConnectionStateForTests = () => {
   connectionEpoch += 1;
   connectionPromise = null;
+  isConnecting = false;
+  activeConnectMaxRetries = null;
 };
 
 export default connectDatabase;
