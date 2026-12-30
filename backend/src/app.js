@@ -9,6 +9,8 @@ import routes from './routes/index.js';
 import notFoundMiddleware from './middlewares/notFound.middleware.js';
 import errorMiddleware from './middlewares/error.middleware.js';
 import ensureDatabaseConnection from './middlewares/database.middleware.js';
+import connectDatabase from './database/mongodb.js';
+import mongoose from 'mongoose';
 import env from './config/env.js';
 
 const app = express();
@@ -114,6 +116,87 @@ app.use(compression());
 */
 
 app.use(requestLogger);
+
+/*
+|--------------------------------------------------------------------------
+| Liveness & Readiness Endpoints
+|--------------------------------------------------------------------------
+*/
+
+const READINESS_TIMEOUT_MS = 5000;
+const READINESS_PING_MAX_TIME_MS = 3000;
+let inFlightReadiness = null;
+
+app.get('/api/v1/health', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  return res.status(200).json({
+    success: true,
+    message: 'Contractor Worker Management API is running.',
+    timestamp: new Date().toISOString(),
+  });
+});
+
+const runBoundedReadinessCheck = async () => {
+  let timeoutId;
+  const checkPromise = (async () => {
+    if (mongoose.connection.readyState !== 1) {
+      await connectDatabase({
+        maxRetries: 0,
+        serverSelectionTimeoutMS: 4000,
+      });
+    }
+
+    if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) {
+      throw new Error('Database not ready');
+    }
+
+    await mongoose.connection.db.admin().ping({
+      maxTimeMS: READINESS_PING_MAX_TIME_MS,
+    });
+  })();
+
+  // Prevent unhandled rejection if timeout wins before underlying operation settles.
+  checkPromise.catch(() => {});
+
+  const timeoutPromise = new Promise((_, reject) => {
+    timeoutId = setTimeout(() => {
+      reject(new Error('Readiness check timed out'));
+    }, READINESS_TIMEOUT_MS);
+  });
+
+  try {
+    await Promise.race([checkPromise, timeoutPromise]);
+  } finally {
+    clearTimeout(timeoutId);
+  }
+};
+
+app.get('/api/v1/ready', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+
+  try {
+    if (!inFlightReadiness) {
+      inFlightReadiness = runBoundedReadinessCheck().finally(() => {
+        inFlightReadiness = null;
+      });
+    }
+
+    await inFlightReadiness;
+
+    return res.status(200).json({
+      success: true,
+      status: 'ready',
+      timestamp: new Date().toISOString(),
+    });
+  } catch {
+    return res.status(503).json({
+      success: false,
+      status: 'unavailable',
+      message: 'Database connectivity is currently unavailable.',
+      timestamp: new Date().toISOString(),
+    });
+  }
+});
 
 /*
 |--------------------------------------------------------------------------
