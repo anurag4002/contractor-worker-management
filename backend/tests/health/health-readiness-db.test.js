@@ -2,7 +2,7 @@ import { jest } from '@jest/globals';
 import request from 'supertest';
 import mongoose from 'mongoose';
 
-import app from '../../src/app.js';
+import app, { resetReadinessStateForTests } from '../../src/app.js';
 import connectDatabase, {
   disconnectDatabase,
   registerConnectionListeners,
@@ -39,6 +39,7 @@ describe('Phase 5.1 Health, Readiness, DB Lifecycle & Public Plans Optimization'
     jest.restoreAllMocks();
     if (mongoose.connect.mockClear) mongoose.connect.mockClear();
     resetConnectionStateForTests();
+    resetReadinessStateForTests();
     process.env.VERCEL = '1';
     setReadyState(0);
     setConnectionDb(undefined);
@@ -329,8 +330,14 @@ describe('Phase 5.1 Health, Readiness, DB Lifecycle & Public Plans Optimization'
 
   test('27: Readiness timeout followed by healthy ping succeeds without poisoning shared state', async () => {
     setReadyState(1);
+    let resolveSlowPing;
     setConnectionDb({
-      admin: () => ({ ping: () => new Promise(() => {}) }),
+      admin: () => ({
+        ping: () =>
+          new Promise((resolve) => {
+            resolveSlowPing = () => resolve({ ok: 1 });
+          }),
+      }),
     });
     const realSetTimeout = globalThis.setTimeout;
     const timeoutSpy = jest.spyOn(globalThis, 'setTimeout').mockImplementation((fn, ms, ...args) => {
@@ -340,6 +347,9 @@ describe('Phase 5.1 Health, Readiness, DB Lifecycle & Public Plans Optimization'
     const res1 = await request(app).get('/api/v1/ready');
     expect(res1.status).toBe(503);
     timeoutSpy.mockRestore();
+
+    resolveSlowPing();
+    await new Promise((r) => realSetTimeout(r, 10));
 
     // Subsequent healthy ping recovers immediately
     setConnectionDb({
@@ -372,6 +382,100 @@ describe('Phase 5.1 Health, Readiness, DB Lifecycle & Public Plans Optimization'
 
     const fresh = await connectDatabase();
     expect(fresh.connection.host).toBe('fresh-host');
+    expect(connectSpy).toHaveBeenCalledTimes(2);
+  });
+
+  test('29: Readiness timeout keeps activeReadinessOp coalesced across subsequent requests and recovers on late settle', async () => {
+    setReadyState(1);
+    let resolvePendingPing;
+    const pingMock = jest.fn().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvePendingPing = () => resolve({ ok: 1 });
+        })
+    );
+    setConnectionDb({ admin: () => ({ ping: pingMock }) });
+
+    const realSetTimeout = globalThis.setTimeout;
+    const timeoutSpy = jest.spyOn(globalThis, 'setTimeout').mockImplementation((fn, ms, ...args) => {
+      return realSetTimeout(fn, ms === 5000 ? 20 : ms, ...args);
+    });
+
+    const r1 = await request(app).get('/api/v1/ready');
+    expect(r1.status).toBe(503);
+    expect(pingMock).toHaveBeenCalledTimes(1);
+
+    // Additional readiness requests while original ping is still pending must NOT start new pings
+    const [r2, r3] = await Promise.all([
+      request(app).get('/api/v1/ready'),
+      request(app).get('/api/v1/ready'),
+    ]);
+    expect(r2.status).toBe(503);
+    expect(r3.status).toBe(503);
+    expect(pingMock).toHaveBeenCalledTimes(1);
+
+    // Late resolution of original pending ping clears activeReadinessOp without unhandled rejection
+    resolvePendingPing();
+    await new Promise((r) => realSetTimeout(r, 10));
+    timeoutSpy.mockRestore();
+
+    // Subsequent readiness recovers cleanly
+    const healthyPing = jest.fn().mockResolvedValue({ ok: 1 });
+    setConnectionDb({ admin: () => ({ ping: healthyPing }) });
+    const r4 = await request(app).get('/api/v1/ready');
+    expect(r4.status).toBe(200);
+    expect(healthyPing).toHaveBeenCalledTimes(1);
+  });
+
+  test('30: Error and disconnected events during active retry cannot clear in-flight connectionPromise', async () => {
+    setReadyState(0);
+    let resolveSecondAttempt;
+    const connectSpy = jest
+      .spyOn(mongoose, 'connect')
+      .mockRejectedValueOnce(new Error('first-fail'))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSecondAttempt = () => {
+              setReadyState(1);
+              resolve({ connection: { host: 'retry-host' } });
+            };
+          })
+      );
+
+    const p1 = connectDatabase({ retryDelay: 25 });
+    // Fire error & disconnected events while p1 is mid-retry
+    const errCall = mongoose.connection.on.mock.calls.find(([e]) => e === 'error');
+    const discCall = mongoose.connection.on.mock.calls.find(([e]) => e === 'disconnected');
+    if (errCall) errCall[1](new Error('spurious-error'));
+    if (discCall) discCall[1]();
+
+    const p2 = connectDatabase({ retryDelay: 25 });
+    await new Promise((r) => setTimeout(r, 40));
+    resolveSecondAttempt();
+
+    const [res1, res2] = await Promise.all([p1, p2]);
+    expect(res1.connection.host).toBe('retry-host');
+    expect(res2.connection.host).toBe('retry-host');
+    expect(connectSpy).toHaveBeenCalledTimes(2); // 1 initial + 1 retry, NOT duplicated
+  });
+
+  test('31: Readiness maxRetries:0 failure does not strip retry budget from concurrent normal connectDatabase()', async () => {
+    setReadyState(0);
+    const connectSpy = jest
+      .spyOn(mongoose, 'connect')
+      .mockRejectedValueOnce(new Error('transient-1'))
+      .mockImplementationOnce(async () => {
+        setReadyState(1);
+        return { connection: { host: 'recovered-normal' } };
+      });
+
+    const readyPromise = connectDatabase({ maxRetries: 0, retryDelay: 1 });
+    const normalPromise = connectDatabase({ retryDelay: 1 });
+
+    await expect(readyPromise).rejects.toThrow('transient-1');
+    const normalRes = await normalPromise;
+    expect(normalRes.connection.host).toBe('recovered-normal');
     expect(connectSpy).toHaveBeenCalledTimes(2);
   });
 });
