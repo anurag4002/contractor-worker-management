@@ -275,7 +275,7 @@ const LandingPage = () => {
       <StickyHeader ref={headerRef}>
         <Container>
           <NavInner>
-            <LogoGroup onClick={() => navigate("/")}>
+            <LogoGroup to="/">
               <LogoIcon aria-hidden="true">C</LogoIcon>
               <LogoText>
                 <span>Contractor</span>
@@ -434,7 +434,11 @@ const LandingPage = () => {
                   </MockCard>
                 </MockGrid>
 
-                <MockTableCard>
+                <MockTableCard
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Recent Site Activity and Attendance table"
+                >
                   <p className="mock-table-title">Recent Site Activity &amp; Attendance</p>
                   <table>
                     <thead>
@@ -670,7 +674,7 @@ const LandingPage = () => {
         <Container>
           <FooterGrid>
               <FooterCol>
-                <LogoGroup onClick={() => navigate("/")}>
+                <LogoGroup to="/">
                   <LogoIcon style={{ background: "#2563eb" }} aria-hidden="true">C</LogoIcon>
                   <LogoText>
                     <span style={{ color: "#ffffff" }}>Contractor</span>

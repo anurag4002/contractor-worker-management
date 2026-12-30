@@ -10,16 +10,24 @@ export const lazyWithRetry = (importer, chunkName) =>
     try {
       const module = await importer();
       if (typeof window !== "undefined") {
-        window.sessionStorage.removeItem(storageKey);
+        try {
+          window.sessionStorage.removeItem(storageKey);
+        } catch {
+          // Ignore inaccessible sessionStorage.
+        }
       }
       return module;
     } catch (error) {
       if (typeof window !== "undefined") {
-        const alreadyRetried = window.sessionStorage.getItem(storageKey) === "1";
-        if (!alreadyRetried) {
-          window.sessionStorage.setItem(storageKey, "1");
-          window.location.reload();
-          return new Promise(() => {});
+        try {
+          const alreadyRetried = window.sessionStorage.getItem(storageKey) === "1";
+          if (!alreadyRetried) {
+            window.sessionStorage.setItem(storageKey, "1");
+            window.location.reload();
+            return new Promise(() => {});
+          }
+        } catch {
+          // Ignore inaccessible sessionStorage and rethrow original import error.
         }
       }
       throw error;

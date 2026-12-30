@@ -180,10 +180,14 @@ export const NotificationBadge = styled.span`
   align-items: center;
 `;
 
-export const UserProfile = styled.div`
+export const UserProfile = styled.button`
   display: flex;
   align-items: center;
   gap: 0.4rem;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: inherit;
   cursor: pointer;
   min-width: 0;
 

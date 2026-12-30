@@ -116,6 +116,8 @@ const Sidebar = ({ sidebarOpen, onClose }) => {
 
                 <NavLink
                   to={item.path}
+                  aria-label={item.title}
+                  title={item.title}
                   style={{
                     textDecoration: "none",
                     display: "block",
@@ -129,12 +131,12 @@ const Sidebar = ({ sidebarOpen, onClose }) => {
                     {({ isActive }) => (
 
                       <MenuButton
-                        type="button"
+                        as="span"
                         $active={isActive}
                         $sidebarOpen={sidebarOpen}
                       >
 
-                        <Icon />
+                        <Icon aria-hidden="true" />
 
                         <span>{item.title}</span>
 

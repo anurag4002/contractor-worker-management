@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 import styled from "styled-components";
 
 import { useAuth } from "../../../context/AuthContext.jsx";
+import { setStoredUser } from "../../../utils/authStorage";
 import { showSuccess, showError } from "../../../components/common/toast";
 import LinkGoogleAccountModal from "./LinkGoogleAccountModal.jsx";
 import {
@@ -199,7 +200,7 @@ const Profile = () => {
 
       const mergedUser = { ...(p || {}), ...updatedUser };
       setProfileData(mergedUser);
-      localStorage.setItem("user", JSON.stringify(mergedUser));
+      setStoredUser(mergedUser);
       showSuccess("Profile updated successfully. Your profile information has been saved.");
       setErrors({ fullName: "", mobileNumber: "", username: "" });
       setIsEditing(false);

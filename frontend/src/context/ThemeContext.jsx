@@ -14,8 +14,12 @@ const STORAGE_KEY = "theme";
 export const ThemeProvider = ({ children }) => {
   const [theme, setTheme] = useState(() => {
     if (typeof window !== "undefined") {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved === "dark" || saved === "light") return saved;
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved === "dark" || saved === "light") return saved;
+      } catch {
+        // Ignore inaccessible storage.
+      }
     }
     return "dark";
   });
@@ -32,7 +36,11 @@ export const ThemeProvider = ({ children }) => {
   }, [theme]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, theme);
+    try {
+      localStorage.setItem(STORAGE_KEY, theme);
+    } catch {
+      // Ignore inaccessible storage.
+    }
   }, [theme]);
 
   const toggleTheme = useCallback(() => {

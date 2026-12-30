@@ -9,28 +9,19 @@ import {
 } from "react";
 
 import authService from "../services/auth.service";
+import {
+  AUTH_SYNC_CHANNEL,
+  TAB_SYNC_ID,
+  clearAuthStorage,
+  clearSessionAuthStorage,
+  getStoredAccessToken,
+  getStoredRefreshToken,
+  getStoredUser,
+  setAuthSession,
+  setStoredUser,
+} from "../utils/authStorage";
 
 const AuthContext = createContext(null);
-
-const getStoredAccessToken = () =>
-  localStorage.getItem("token") ||
-  localStorage.getItem("accessToken") ||
-  localStorage.getItem("jwt") ||
-  localStorage.getItem("authToken");
-
-const parseStoredUser = () => {
-  const storedUser = localStorage.getItem("user");
-  if (!storedUser) return null;
-
-  try {
-    const parsed = JSON.parse(storedUser);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? parsed
-      : null;
-  } catch {
-    return null;
-  }
-};
 
 const isJwtExpired = (token) => {
   if (typeof token !== "string") return false;
@@ -53,33 +44,23 @@ const isJwtExpired = (token) => {
 const hasUsableStoredUser = (candidate) =>
   Boolean(candidate && (candidate._id || candidate.id) && candidate.role);
 
-const clearAuthStorage = () => {
-  localStorage.removeItem("token");
-  localStorage.removeItem("accessToken");
-  localStorage.removeItem("jwt");
-  localStorage.removeItem("authToken");
-  localStorage.removeItem("refreshToken");
-  localStorage.removeItem("user");
-  sessionStorage.clear();
-};
-
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
     const token = getStoredAccessToken();
-    const parsedUser = parseStoredUser();
+    const parsedUser = getStoredUser();
     return token && parsedUser ? parsedUser : null;
   });
 
   const [hasValidSession, setHasValidSession] = useState(() => {
     const token = getStoredAccessToken();
-    const parsedUser = parseStoredUser();
+    const parsedUser = getStoredUser();
     return Boolean(token && !isJwtExpired(token) && hasUsableStoredUser(parsedUser));
   });
 
   const [loading, setLoading] = useState(() => {
     const token = getStoredAccessToken();
-    const refreshToken = localStorage.getItem("refreshToken");
-    const parsedUser = parseStoredUser();
+    const refreshToken = getStoredRefreshToken();
+    const parsedUser = getStoredUser();
 
     if (!token && !refreshToken) {
       return false;
@@ -116,8 +97,8 @@ export const AuthProvider = ({ children }) => {
 
     const syncFromStorage = () => {
       const token = getStoredAccessToken();
-      const refreshToken = localStorage.getItem("refreshToken");
-      const parsedUser = parseStoredUser();
+      const refreshToken = getStoredRefreshToken();
+      const parsedUser = getStoredUser();
 
       if (!token && !refreshToken) {
         lastTokenRef.current = null;
@@ -148,10 +129,31 @@ export const AuthProvider = ({ children }) => {
     window.addEventListener("storage", syncFromStorage);
     window.addEventListener("pageshow", handlePageShow);
 
+    let authChannel = null;
+    if (typeof BroadcastChannel !== "undefined") {
+      try {
+        authChannel = new BroadcastChannel(AUTH_SYNC_CHANNEL);
+        authChannel.onmessage = (event) => {
+          if (event?.data?.senderId === TAB_SYNC_ID) return;
+          const type = event?.data?.type;
+          if (type === "AUTH_CLEARED") {
+            clearSessionAuthStorage();
+            handleAuthCleared();
+          } else if (type === "SESSION_REPLACED") {
+            clearSessionAuthStorage();
+            syncFromStorage();
+          }
+        };
+      } catch {
+        authChannel = null;
+      }
+    }
+
     return () => {
       window.removeEventListener("auth-cleared", handleAuthCleared);
       window.removeEventListener("storage", syncFromStorage);
       window.removeEventListener("pageshow", handlePageShow);
+      authChannel?.close();
     };
   }, []);
 
@@ -160,8 +162,8 @@ export const AuthProvider = ({ children }) => {
 
     const initializeAuth = async () => {
       const token = getStoredAccessToken();
-      const refreshToken = localStorage.getItem("refreshToken");
-      const parsedUser = parseStoredUser();
+      const refreshToken = getStoredRefreshToken();
+      const parsedUser = getStoredUser();
 
       if (!token && !refreshToken) {
         if (!cancelled) {
@@ -192,7 +194,7 @@ export const AuthProvider = ({ children }) => {
           typeof profileUser === "object" &&
           !Array.isArray(profileUser)
         ) {
-          localStorage.setItem("user", JSON.stringify(profileUser));
+          setStoredUser(profileUser);
           setUser(profileUser);
           setHasValidSession(true);
         } else if (!cancelled) {
@@ -266,23 +268,13 @@ export const AuthProvider = ({ children }) => {
     return true;
   }, []);
 
-  const persistAuthSession = useCallback((response) => {
+  const persistAuthSession = useCallback((response, { remember = false } = {}) => {
     const authPayload = response?.data?.data || response?.data || response || {};
     const { user, accessToken, refreshToken } = authPayload;
 
-    if (accessToken) {
-      localStorage.setItem("token", accessToken);
-      localStorage.setItem("accessToken", accessToken);
-      localStorage.removeItem("jwt");
-      localStorage.removeItem("authToken");
-    }
-
-    if (refreshToken) {
-      localStorage.setItem("refreshToken", refreshToken);
-    }
+    setAuthSession({ accessToken, refreshToken, user }, Boolean(remember));
 
     if (user) {
-      localStorage.setItem("user", JSON.stringify(user));
       lastTokenRef.current = accessToken || getStoredAccessToken();
       setUser(user);
       setHasValidSession(Boolean(lastTokenRef.current));
@@ -292,17 +284,17 @@ export const AuthProvider = ({ children }) => {
     return authPayload;
   }, []);
 
-  const login = useCallback(async (payload) => {
+  const login = useCallback(async (payload, options = {}) => {
     clearAuthStorage();
     clearGoogleRegistration();
 
     const response = await authService.login(payload);
-    persistAuthSession(response);
+    persistAuthSession(response, { remember: Boolean(options?.remember) });
 
     return response;
   }, [clearGoogleRegistration, persistAuthSession]);
 
-  const googleLogin = useCallback(async (credential) => {
+  const googleLogin = useCallback(async (credential, options = {}) => {
     clearAuthStorage();
     setUser(null);
 
@@ -319,7 +311,7 @@ export const AuthProvider = ({ children }) => {
     }
 
     clearGoogleRegistration();
-    persistAuthSession(response);
+    persistAuthSession(response, { remember: Boolean(options?.remember) });
 
     return response;
   }, [clearGoogleRegistration, persistAuthSession]);
@@ -327,7 +319,7 @@ export const AuthProvider = ({ children }) => {
   const register = useCallback(async (payload) => {
     const response = await authService.register(payload);
     clearGoogleRegistration();
-    persistAuthSession(response);
+    persistAuthSession(response, { remember: true });
 
     return response;
   }, [clearGoogleRegistration, persistAuthSession]);
@@ -364,7 +356,7 @@ export const AuthProvider = ({ children }) => {
     }
 
     clearAuthStorage();
-    persistAuthSession(response);
+    persistAuthSession(response, { remember: true });
     clearGoogleRegistration();
 
     return response;
@@ -401,7 +393,7 @@ export const AuthProvider = ({ children }) => {
       typeof profileUser === "object" &&
       !Array.isArray(profileUser)
     ) {
-      localStorage.setItem("user", JSON.stringify(profileUser));
+      setStoredUser(profileUser);
       setUser(profileUser);
     }
 
@@ -423,7 +415,7 @@ export const AuthProvider = ({ children }) => {
       setUser((prevUser) => {
         if (!prevUser) return prevUser;
         const nextUser = { ...prevUser, googleLinked: true };
-        localStorage.setItem("user", JSON.stringify(nextUser));
+        setStoredUser(nextUser);
         return nextUser;
       });
     }
@@ -439,10 +431,10 @@ export const AuthProvider = ({ children }) => {
     const updatedUser = response?.data?.data || response?.data || response || {};
 
     if (updatedUser?.user) {
-      localStorage.setItem("user", JSON.stringify(updatedUser.user));
+      setStoredUser(updatedUser.user);
       setUser(updatedUser.user);
     } else if (updatedUser && typeof updatedUser === "object") {
-      localStorage.setItem("user", JSON.stringify(updatedUser));
+      setStoredUser(updatedUser);
       setUser(updatedUser);
     }
 

@@ -70,7 +70,7 @@ export const PlanSelectorBar = styled.div`
 export const PlanSelectorOption = styled.button`
   border: 1px solid ${({ $active }) => ($active ? "var(--primary)" : "var(--border)")};
   background: ${({ $active }) => ($active ? "var(--primary-light)" : "var(--surface)")};
-  color: ${({ $active }) => ($active ? "var(--primary)" : "var(--text)")};
+  color: ${({ $active }) => ($active ? "var(--link-color)" : "var(--text)")};
   padding: 0.45rem 1rem;
   border-radius: 999px;
   font-size: 0.85rem;
@@ -116,7 +116,7 @@ export const PlanBillingOption = styled.button`
   border: none;
   background: ${({ $active }) => ($active ? "var(--primary)" : "transparent")};
   color: ${({ $active }) =>
-    $active ? "var(--text-on-primary)" : "var(--text-secondary)"};
+    $active ? "var(--text-on-primary)" : "var(--text)"};
   padding: 0.55rem 1.25rem;
   border-radius: 999px;
   cursor: pointer;
@@ -154,8 +154,8 @@ export const PlanBillingSave = styled.span`
   display: inline-block;
   padding: 0.2rem 0.6rem;
   border-radius: 999px;
-  background: rgba(34, 197, 94, 0.14);
-  color: var(--success);
+  background: var(--badge-success-bg);
+  color: var(--badge-success-fg);
   font-size: 0.75rem;
   font-weight: 700;
   line-height: 1.35;
@@ -264,8 +264,8 @@ export const PlanFeatureIcon = styled.div`
   width: 1.75rem;
   height: 1.75rem;
   border-radius: 50%;
-  background: rgba(34, 197, 94, 0.12);
-  color: var(--success);
+  background: var(--badge-success-bg);
+  color: var(--badge-success-fg);
   font-size: 0.85rem;
   flex-shrink: 0;
 `;

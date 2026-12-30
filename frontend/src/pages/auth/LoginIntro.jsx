@@ -181,23 +181,12 @@ const AnimatedHeading = () => {
 
     let mounted = true;
 
-    const runLoop = async () => {
-      while (mounted) {
-        await controls.start("visible");
-        if (!mounted) return;
-
-        await new Promise((r) => setTimeout(r, 1000));
-        if (!mounted) return;
-
-        await controls.start("hidden");
-        if (!mounted) return;
-
-        await new Promise((r) => setTimeout(r, 250));
-        if (!mounted) return;
-      }
+    const runOnce = async () => {
+      await controls.start("visible");
+      if (!mounted) return;
     };
 
-    runLoop();
+    runOnce();
 
     return () => {
       mounted = false;
