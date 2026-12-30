@@ -6,16 +6,19 @@ import DailyRotateFile from 'winston-daily-rotate-file';
 
 import env from '../../config/env.js';
 
+const isVercel = process.env.VERCEL === '1';
 const logDirectory = path.resolve('logs');
 
-try {
-  if (!fs.existsSync(logDirectory)) {
-    fs.mkdirSync(logDirectory, {
-      recursive: true,
-    });
+if (!isVercel) {
+  try {
+    if (!fs.existsSync(logDirectory)) {
+      fs.mkdirSync(logDirectory, {
+        recursive: true,
+      });
+    }
+  } catch {
+    // Ignore filesystem errors (e.g., read-only environments)
   }
-} catch {
-  // Ignore filesystem errors (e.g., read-only environments like Vercel serverless)
 }
 
 const logFormat = winston.format.combine(
@@ -47,8 +50,6 @@ const consoleTransport = new winston.transports.Console({
         logFormat
     ),
 });
-
-const isVercel = process.env.VERCEL === '1';
 
 let useFileTransports = false;
 if (!isVercel) {

@@ -33,20 +33,6 @@ import platformRoutes from './platform.routes.js';
 
 const router = Router();
 
-/*
-|--------------------------------------------------------------------------
-| API Health Check
-|--------------------------------------------------------------------------
-*/
-
-router.get('/health', (req, res) => {
-  res.status(200).json({
-    success: true,
-    message: 'Contractor Worker Management API is running.',
-    timestamp: new Date().toISOString(),
-  });
-});
-
 router.use('/auth', authRoutes);
 
 router.use('/users', userRoutes);

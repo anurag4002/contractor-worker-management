@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
+import { StatusCodes } from 'http-status-codes';
 import connectDatabase from '../database/mongodb.js';
-
-let connectionPromise = null;
+import ApiError from '../common/errors/ApiError.js';
 
 const ensureDatabaseConnection = async (req, res, next) => {
   try {
@@ -9,17 +9,27 @@ const ensureDatabaseConnection = async (req, res, next) => {
       return next();
     }
 
-    if (!connectionPromise) {
-      connectionPromise = connectDatabase().catch((error) => {
-        connectionPromise = null;
-        throw error;
-      });
+    await connectDatabase();
+
+    if (mongoose.connection.readyState !== 1) {
+      throw new ApiError(
+        StatusCodes.SERVICE_UNAVAILABLE,
+        'Service temporarily unavailable. Please try again later.'
+      );
     }
 
-    await connectionPromise;
-    next();
+    return next();
   } catch (error) {
-    next(error);
+    if (error instanceof ApiError) {
+      return next(error);
+    }
+
+    return next(
+      new ApiError(
+        StatusCodes.SERVICE_UNAVAILABLE,
+        'Service temporarily unavailable. Please try again later.'
+      )
+    );
   }
 };
 

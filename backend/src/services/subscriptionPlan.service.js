@@ -10,7 +10,13 @@ class SubscriptionPlanService {
   async getPublicPlans() {
     const plans = await subscriptionPlanRepository.findAll(
       { status: 'ACTIVE', isDeleted: false },
-      { sort: { createdAt: 1 }, skip: 0, limit: 100 }
+      {
+        select: 'name code description pricing.monthly pricing.annual currency features limits',
+        sort: { createdAt: 1 },
+        skip: 0,
+        limit: 100,
+        lean: true,
+      }
     );
 
     return plans.map((plan) => ({

@@ -26,11 +26,30 @@ class SubscriptionPlanRepository {
     }).sort({ createdAt: 1 });
   }
 
-  async findAll(filter, options) {
-    return await SubscriptionPlan.find(filter)
-      .sort(options.sort)
-      .skip(options.skip)
-      .limit(options.limit);
+  async findAll(filter, options = {}) {
+    let query = SubscriptionPlan.find(filter);
+
+    if (options.select) {
+      query = query.select(options.select);
+    }
+
+    if (options.sort) {
+      query = query.sort(options.sort);
+    }
+
+    if (typeof options.skip === 'number' && options.skip > 0) {
+      query = query.skip(options.skip);
+    }
+
+    if (typeof options.limit === 'number') {
+      query = query.limit(options.limit);
+    }
+
+    if (options.lean) {
+      query = query.lean();
+    }
+
+    return await query;
   }
 
   async count(filter) {
