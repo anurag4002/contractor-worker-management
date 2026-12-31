@@ -12,8 +12,10 @@ import authService from "../services/auth.service";
 import {
   AUTH_SYNC_CHANNEL,
   TAB_SYNC_ID,
+  bumpAuthSessionEpoch,
   clearAuthStorage,
   clearSessionAuthStorage,
+  getLastLocalMutationAt,
   getStoredAccessToken,
   getStoredRefreshToken,
   getStoredUser,
@@ -96,6 +98,7 @@ export const AuthProvider = ({ children }) => {
     };
 
     const syncFromStorage = () => {
+      bumpAuthSessionEpoch(false);
       const token = getStoredAccessToken();
       const refreshToken = getStoredRefreshToken();
       const parsedUser = getStoredUser();
@@ -135,6 +138,12 @@ export const AuthProvider = ({ children }) => {
         authChannel = new BroadcastChannel(AUTH_SYNC_CHANNEL);
         authChannel.onmessage = (event) => {
           if (event?.data?.senderId === TAB_SYNC_ID) return;
+          if (
+            typeof event?.data?.timestamp === "number" &&
+            event.data.timestamp <= getLastLocalMutationAt()
+          ) {
+            return;
+          }
           const type = event?.data?.type;
           if (type === "AUTH_CLEARED") {
             clearSessionAuthStorage();
@@ -272,7 +281,12 @@ export const AuthProvider = ({ children }) => {
     const authPayload = response?.data?.data || response?.data || response || {};
     const { user, accessToken, refreshToken } = authPayload;
 
-    setAuthSession({ accessToken, refreshToken, user }, Boolean(remember));
+    const writeRes = setAuthSession({ accessToken, refreshToken, user }, Boolean(remember));
+    if (!writeRes?.ok) {
+      throw new Error(
+        "Unable to save your session in browser storage. Please allow site storage and try again."
+      );
+    }
 
     if (user) {
       lastTokenRef.current = accessToken || getStoredAccessToken();

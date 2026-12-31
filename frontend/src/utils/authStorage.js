@@ -1,6 +1,20 @@
 const ACCESS_TOKEN_KEYS = ["token", "accessToken", "jwt", "authToken"];
 const AUTH_KEYS = [...ACCESS_TOKEN_KEYS, "refreshToken", "user"];
 
+let authSessionEpoch = 0;
+let lastLocalMutationAt = 0;
+
+export const bumpAuthSessionEpoch = (recordLocalMutation = true) => {
+  authSessionEpoch += 1;
+  if (recordLocalMutation) {
+    lastLocalMutationAt = Date.now();
+  }
+  return authSessionEpoch;
+};
+
+export const getAuthSessionEpoch = () => authSessionEpoch;
+export const getLastLocalMutationAt = () => lastLocalMutationAt;
+
 const safeGetStorage = (kind) => {
   if (typeof window === "undefined") return null;
   try {
@@ -60,8 +74,7 @@ const readAccessTokenFrom = (storage) => {
 
 /**
  * Resolves the active auth storage deterministically.
- * Tab-scoped sessionStorage takes precedence over localStorage if present,
- * preventing cross-storage token duplication and stale persistent overrides.
+ * Tab-scoped sessionStorage takes precedence over localStorage if present.
  */
 export const getActiveAuthStorage = () => {
   const session = safeGetStorage("session");
@@ -127,37 +140,92 @@ export const getStoredUser = () => {
   }
 };
 
+const getTokenFingerprint = (token) => {
+  if (typeof token !== "string" || !token) return null;
+  let h1 = 0x811c9dc5;
+  let h2 = 0x811c9dc5;
+  for (let i = 0; i < token.length; i += 1) {
+    const code = token.charCodeAt(i);
+    h1 ^= code;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= code + (i & 0xff);
+    h2 = Math.imul(h2, 0x01000193);
+  }
+  return `${(h1 >>> 0).toString(16).padStart(8, "0")}${(h2 >>> 0).toString(16).padStart(8, "0")}`;
+};
+
+export const getAuthSessionSnapshot = () => ({
+  epoch: authSessionEpoch,
+  accessTokenId: getTokenFingerprint(getStoredAccessToken()),
+  refreshTokenId: getTokenFingerprint(getStoredRefreshToken()),
+  isPersistent: isPersistentSession(),
+});
+
+export const isSessionStillCurrent = (snapshot) => {
+  if (!snapshot) return false;
+  if (!snapshot.accessTokenId && !snapshot.refreshTokenId) return false;
+  if (snapshot.epoch !== authSessionEpoch) return false;
+  const currentAccessId = getTokenFingerprint(getStoredAccessToken());
+  const currentRefreshId = getTokenFingerprint(getStoredRefreshToken());
+  if (snapshot.accessTokenId && currentAccessId !== snapshot.accessTokenId) {
+    return false;
+  }
+  if (snapshot.refreshTokenId && currentRefreshId !== snapshot.refreshTokenId) {
+    return false;
+  }
+  if (Boolean(snapshot.isPersistent) !== isPersistentSession()) {
+    return false;
+  }
+  return Boolean(currentAccessId || currentRefreshId);
+};
+
+/**
+ * Strictly writes tokens to the requested storage without silent fallback:
+ * - remember === false -> sessionStorage ONLY (never localStorage)
+ * - remember === true  -> localStorage ONLY (never sessionStorage)
+ */
 export const setStoredTokens = ({ accessToken, refreshToken }, remember) => {
   const session = safeGetStorage("session");
   const local = safeGetStorage("local");
 
   const usePersistent =
     typeof remember === "boolean" ? remember : isPersistentSession();
-  const target = usePersistent ? local || session : session || local;
-  const other = target === local ? session : local;
+  const target = usePersistent ? local : session;
+  const other = usePersistent ? session : local;
 
-  // Never duplicate auth tokens across both storage mechanisms.
   clearStorageAuthKeys(other);
 
-  if (!target) return;
+  if (!target) {
+    return { ok: false, error: "STORAGE_UNAVAILABLE" };
+  }
 
+  let ok = true;
   if (accessToken) {
-    safeSetItem(target, "token", accessToken);
-    safeSetItem(target, "accessToken", accessToken);
+    ok =
+      safeSetItem(target, "token", accessToken) &&
+      safeSetItem(target, "accessToken", accessToken);
     safeRemoveItem(target, "jwt");
     safeRemoveItem(target, "authToken");
   }
 
-  if (refreshToken) {
-    safeSetItem(target, "refreshToken", refreshToken);
+  if (ok && refreshToken) {
+    ok = safeSetItem(target, "refreshToken", refreshToken);
   }
+
+  if (!ok) {
+    clearStorageAuthKeys(target);
+    return { ok: false, error: "STORAGE_WRITE_FAILED" };
+  }
+
+  return { ok: true };
 };
 
 export const setStoredUser = (user) => {
-  if (!user || typeof user !== "object") return;
+  if (!user || typeof user !== "object") return { ok: false };
   const active = getActiveAuthStorage();
-  if (!active) return;
-  safeSetItem(active, "user", JSON.stringify(user));
+  if (!active) return { ok: false, error: "STORAGE_UNAVAILABLE" };
+  const ok = safeSetItem(active, "user", JSON.stringify(user));
+  return { ok };
 };
 
 export const AUTH_SYNC_CHANNEL = "cwm_auth_sync";
@@ -182,21 +250,35 @@ export const setAuthSession = ({ accessToken, refreshToken, user }, remember = f
   const local = safeGetStorage("local");
   clearStorageAuthKeys(session);
   clearStorageAuthKeys(local);
+  bumpAuthSessionEpoch();
 
-  setStoredTokens({ accessToken, refreshToken }, Boolean(remember));
-  if (user) {
-    setStoredUser(user);
+  const tokenWrite = setStoredTokens({ accessToken, refreshToken }, Boolean(remember));
+  if (!tokenWrite.ok) {
+    return tokenWrite;
   }
+
+  if (user) {
+    const target = remember ? local : session;
+    const userOk = safeSetItem(target, "user", JSON.stringify(user));
+    if (!userOk) {
+      clearStorageAuthKeys(target);
+      return { ok: false, error: "STORAGE_WRITE_FAILED" };
+    }
+  }
+
   broadcastAuthSync("SESSION_REPLACED");
+  return { ok: true };
 };
 
 export const clearSessionAuthStorage = () => {
   clearStorageAuthKeys(safeGetStorage("session"));
+  bumpAuthSessionEpoch();
 };
 
 export const clearAuthStorage = ({ broadcast = true } = {}) => {
   clearStorageAuthKeys(safeGetStorage("local"));
   clearStorageAuthKeys(safeGetStorage("session"));
+  bumpAuthSessionEpoch();
   if (broadcast) {
     broadcastAuthSync("AUTH_CLEARED");
   }
