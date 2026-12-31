@@ -3,8 +3,10 @@ import { showError } from "../utils/toastService";
 import { getFriendlyMessage } from "../utils/errorMapper";
 import {
   clearAuthStorage,
+  getAuthSessionSnapshot,
   getStoredAccessToken,
   getStoredRefreshToken,
+  isSessionStillCurrent,
   setStoredTokens,
 } from "../utils/authStorage";
 
@@ -152,7 +154,7 @@ axiosInstance.interceptors.request.use(
     }
 
     const token = getStoredAccessToken();
-    config._authToken = token || null;
+    config._authSession = getAuthSessionSnapshot();
 
     if (token) {
       if (config.headers && typeof config.headers.set === "function") {
@@ -171,37 +173,70 @@ const clearStoredAuthCredentials = () => {
   clearAuthStorage();
 };
 
-let refreshPromise = null;
+let activeRefresh = null;
 
-const refreshAccessTokenSingleFlight = async () => {
-  if (!refreshPromise) {
-    refreshPromise = (async () => {
-      const refreshToken = getStoredRefreshToken();
-      if (!refreshToken) {
-        throw new Error("Refresh token missing");
-      }
-
-      const response = await axios.post(
-        `${API_BASE_URL}/auth/refresh-token`,
-        { refreshToken }
-      );
-
-      const tokenPayload = response?.data?.data || response?.data || {};
-      const { accessToken, refreshToken: newRefreshToken } = tokenPayload;
-
-      if (!accessToken || !newRefreshToken) {
-        throw new Error("Invalid refresh token response");
-      }
-
-      setStoredTokens({ accessToken, refreshToken: newRefreshToken });
-
-      return accessToken;
-    })().finally(() => {
-      refreshPromise = null;
+const refreshAccessTokenSingleFlight = async (expectedSession) => {
+  if (!isSessionStillCurrent(expectedSession)) {
+    throw Object.assign(new Error("Stale authentication session"), {
+      _staleSessionIgnored: true,
     });
   }
 
-  return refreshPromise;
+  const sessionKey = `${expectedSession.epoch}:${expectedSession.isPersistent ? "L" : "S"}:${expectedSession.refreshTokenId || "none"}`;
+
+  if (activeRefresh && activeRefresh.key === sessionKey) {
+    return activeRefresh.promise;
+  }
+
+  const promise = (async () => {
+    if (!isSessionStillCurrent(expectedSession)) {
+      throw Object.assign(new Error("Stale authentication session"), {
+        _staleSessionIgnored: true,
+      });
+    }
+
+    const refreshToken = getStoredRefreshToken();
+    if (!refreshToken) {
+      throw new Error("Refresh token missing");
+    }
+
+    const response = await axios.post(
+      `${API_BASE_URL}/auth/refresh-token`,
+      { refreshToken }
+    );
+
+    if (!isSessionStillCurrent(expectedSession)) {
+      throw Object.assign(new Error("Stale refresh response ignored"), {
+        _staleSessionIgnored: true,
+      });
+    }
+
+    const tokenPayload = response?.data?.data || response?.data || {};
+    const { accessToken, refreshToken: newRefreshToken } = tokenPayload;
+
+    if (!accessToken || !newRefreshToken) {
+      throw new Error("Invalid refresh token response");
+    }
+
+    const writeRes = setStoredTokens(
+      { accessToken, refreshToken: newRefreshToken },
+      expectedSession.isPersistent
+    );
+    if (!writeRes?.ok) {
+      throw Object.assign(new Error("Unable to persist refreshed session"), {
+        _storageWriteFailed: true,
+      });
+    }
+
+    return accessToken;
+  })().finally(() => {
+    if (activeRefresh?.promise === promise) {
+      activeRefresh = null;
+    }
+  });
+
+  activeRefresh = { key: sessionKey, promise };
+  return promise;
 };
 
 /*
@@ -217,10 +252,25 @@ axiosInstance.interceptors.response.use(
     const originalRequest = error.config;
 
     if (shouldAttemptTokenRefresh(error, originalRequest)) {
+      const expectedSession = originalRequest?._authSession;
+      if (!expectedSession || !isSessionStillCurrent(expectedSession)) {
+        return Promise.reject(
+          Object.assign(error, { _staleSessionIgnored: true })
+        );
+      }
+
       originalRequest._retry = true;
 
       try {
-        const accessToken = await refreshAccessTokenSingleFlight();
+        const accessToken = await refreshAccessTokenSingleFlight(expectedSession);
+
+        if (getStoredAccessToken() !== accessToken) {
+          return Promise.reject(
+            Object.assign(new Error("Session changed before replay"), {
+              _staleSessionIgnored: true,
+            })
+          );
+        }
 
         if (originalRequest.headers && typeof originalRequest.headers.set === "function") {
           originalRequest.headers.set("Authorization", `Bearer ${accessToken}`);
@@ -230,14 +280,19 @@ axiosInstance.interceptors.response.use(
 
         return axiosInstance(originalRequest);
       } catch (refreshError) {
-        const currentToken = getStoredAccessToken();
         const isStaleSessionRequest =
-          Boolean(originalRequest?._authToken && currentToken && currentToken !== originalRequest._authToken);
+          !refreshError?._storageWriteFailed &&
+          (Boolean(refreshError?._staleSessionIgnored) ||
+            !isSessionStillCurrent(expectedSession));
 
-        if (!isStaleSessionRequest) {
-          clearStoredAuthCredentials();
-          window.dispatchEvent(new Event("auth-cleared"));
+        if (isStaleSessionRequest) {
+          return Promise.reject(
+            Object.assign(refreshError, { _staleSessionIgnored: true })
+          );
         }
+
+        clearStoredAuthCredentials();
+        window.dispatchEvent(new Event("auth-cleared"));
 
         const markedError = new Error(refreshError.message);
         Object.assign(markedError, refreshError);

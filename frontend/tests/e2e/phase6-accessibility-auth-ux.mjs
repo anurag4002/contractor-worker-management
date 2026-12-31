@@ -488,6 +488,464 @@ const main = async () => {
       await ctx.close();
     }
 
+    // REG-P6-025: Finding A — Stale successful refresh after logout must not restore credentials
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
+      let releaseRefresh;
+      const refreshGate = new Promise((r) => { releaseRefresh = r; });
+      let refreshStarted;
+      const refreshStartedPromise = new Promise((r) => { refreshStarted = r; });
+      let workersReplayWithRefreshed = false;
+
+      await page.route("**/api/v1/**", async (route) => {
+        const url = route.request().url();
+        const auth = route.request().headers()["authorization"] || "";
+        if (url.includes("/auth/profile")) {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: userA }) });
+        }
+        if (url.includes("/subscriptions/current")) {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { status: "ACTIVE", plan: { name: "Pro" } } }) });
+        }
+        if (url.includes("/workers")) {
+          if (auth.includes(tokenRefreshed)) workersReplayWithRefreshed = true;
+          return route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ success: false, message: "Token expired" }) });
+        }
+        if (url.includes("/auth/refresh-token")) {
+          refreshStarted();
+          await refreshGate;
+          return route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ success: true, data: { accessToken: tokenRefreshed, refreshToken: "ref-A2" } }),
+          });
+        }
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+      });
+
+      await page.addInitScript(({ t, u }) => {
+        if (!sessionStorage.getItem("__seeded_25")) {
+          sessionStorage.setItem("__seeded_25", "1");
+          sessionStorage.setItem("token", t);
+          sessionStorage.setItem("accessToken", t);
+          sessionStorage.setItem("refreshToken", "ref-A");
+          sessionStorage.setItem("user", JSON.stringify(u));
+        }
+      }, { t: tokenA, u: userA });
+
+      await page.goto(`${baseUrl}/workers`, { waitUntil: "domcontentloaded" });
+      await refreshStartedPromise;
+
+      // Logout / clear session while refresh is in-flight
+      await page.evaluate(() => {
+        sessionStorage.removeItem("token");
+        sessionStorage.removeItem("accessToken");
+        sessionStorage.removeItem("refreshToken");
+        sessionStorage.removeItem("user");
+        window.dispatchEvent(new Event("auth-cleared"));
+      });
+      await page.waitForFunction(() => window.location.pathname === "/login");
+
+      // Now release stale refresh response
+      releaseRefresh();
+      await page.waitForTimeout(300);
+
+      const st = await page.evaluate(() => ({
+        sTok: sessionStorage.getItem("token"),
+        lTok: localStorage.getItem("token"),
+        path: window.location.pathname,
+      }));
+      assert.equal(st.sTok, null, "Stale refresh must not restore sessionStorage token after logout");
+      assert.equal(st.lTok, null, "Stale refresh must not restore localStorage token after logout");
+      assert.equal(st.path, "/login");
+      assert.equal(workersReplayWithRefreshed, false, "Stale request must not replay after logout");
+      pass("REG-P6-025", "Stale refresh after logout cannot restore credentials or replay request");
+      await ctx.close();
+    }
+
+    // REG-P6-026: Finding A — Stale refresh after User B login must not overwrite User B or change storage mode
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
+      let releaseRefreshA;
+      const refreshGateA = new Promise((r) => { releaseRefreshA = r; });
+      let refreshAStarted;
+      const refreshAStartedPromise = new Promise((r) => { refreshAStarted = r; });
+      let replayedWithA = false;
+
+      await page.route("**/api/v1/**", async (route) => {
+        const url = route.request().url();
+        const auth = route.request().headers()["authorization"] || "";
+        if (url.includes("/auth/profile")) {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: userB }) });
+        }
+        if (url.includes("/subscriptions/current")) {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { status: "ACTIVE", plan: { name: "Pro" } } }) });
+        }
+        if (url.includes("/workers")) {
+          if (auth.includes(tokenRefreshed)) replayedWithA = true;
+          if (auth.includes(tokenB)) {
+            return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+          }
+          return route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ success: false, message: "Token expired" }) });
+        }
+        if (url.includes("/auth/refresh-token")) {
+          refreshAStarted();
+          await refreshGateA;
+          return route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ success: true, data: { accessToken: tokenRefreshed, refreshToken: "ref-A2" } }),
+          });
+        }
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+      });
+
+      await page.addInitScript(({ t, u }) => {
+        if (!sessionStorage.getItem("__seeded_26")) {
+          sessionStorage.setItem("__seeded_26", "1");
+          sessionStorage.setItem("token", t);
+          sessionStorage.setItem("accessToken", t);
+          sessionStorage.setItem("refreshToken", "ref-A");
+          sessionStorage.setItem("user", JSON.stringify(u));
+        }
+      }, { t: tokenA, u: userA });
+
+      await page.goto(`${baseUrl}/workers`, { waitUntil: "domcontentloaded" });
+      await refreshAStartedPromise;
+
+      // User B logs in (persistent localStorage, clearing sessionStorage)
+      await page.evaluate(({ tB, uB }) => {
+        sessionStorage.removeItem("token");
+        sessionStorage.removeItem("accessToken");
+        sessionStorage.removeItem("refreshToken");
+        sessionStorage.removeItem("user");
+        localStorage.setItem("token", tB);
+        localStorage.setItem("accessToken", tB);
+        localStorage.setItem("refreshToken", "ref-B");
+        localStorage.setItem("user", JSON.stringify(uB));
+        window.dispatchEvent(new StorageEvent("storage", { key: "token", newValue: tB, storageArea: window.localStorage }));
+      }, { tB: tokenB, uB: userB });
+
+      releaseRefreshA();
+      await page.waitForTimeout(300);
+
+      const st = await page.evaluate(() => ({
+        lTok: localStorage.getItem("token"),
+        sTok: sessionStorage.getItem("token"),
+      }));
+      assert.equal(st.lTok, tokenB, "User B localStorage token must remain intact");
+      assert.equal(st.sTok, null, "User A stale refresh must not write back to sessionStorage");
+      assert.equal(replayedWithA, false, "User A request must not replay after User B replaced session");
+      pass("REG-P6-026", "Stale refresh after User B login cannot overwrite User B or switch storage mode");
+      await ctx.close();
+    }
+
+    // REG-P6-027: Finding B — refreshPromise must be session-scoped (not shared across sessions)
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
+      let releaseA;
+      const gateA = new Promise((r) => { releaseA = r; });
+      let startedA;
+      const startedAPromise = new Promise((r) => { startedA = r; });
+      const refreshBodies = [];
+
+      await page.route("**/api/v1/**", async (route) => {
+        const url = route.request().url();
+        const auth = route.request().headers()["authorization"] || "";
+        if (url.includes("/auth/profile")) {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: userB }) });
+        }
+        if (url.includes("/subscriptions/current")) {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { status: "ACTIVE", plan: { name: "Pro" } } }) });
+        }
+        if (url.includes("/workers")) {
+          return route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ success: false, message: "Token expired" }) });
+        }
+        if (url.includes("/sites")) {
+          if (auth.includes(tokenB)) {
+            return route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ success: false, message: "Token expired" }) });
+          }
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+        }
+        if (url.includes("/auth/refresh-token")) {
+          const body = JSON.parse(route.request().postData() || "{}");
+          refreshBodies.push(body.refreshToken);
+          if (body.refreshToken === "ref-A") {
+            startedA();
+            await gateA;
+            return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ success: false }) });
+          }
+          return route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ success: true, data: { accessToken: tokenRefreshed, refreshToken: "ref-B2" } }),
+          });
+        }
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+      });
+
+      await page.addInitScript(({ t, u }) => {
+        if (!localStorage.getItem("__seeded_27")) {
+          localStorage.setItem("__seeded_27", "1");
+          localStorage.setItem("token", t);
+          localStorage.setItem("accessToken", t);
+          localStorage.setItem("refreshToken", "ref-A");
+          localStorage.setItem("user", JSON.stringify(u));
+        }
+      }, { t: tokenA, u: userA });
+
+      await page.goto(`${baseUrl}/workers`, { waitUntil: "domcontentloaded" });
+      await startedAPromise;
+
+      // Switch to User B and navigate to /sites which returns 401 for tokenB
+      await page.evaluate(({ tB, uB }) => {
+        localStorage.setItem("token", tB);
+        localStorage.setItem("accessToken", tB);
+        localStorage.setItem("refreshToken", "ref-B");
+        localStorage.setItem("user", JSON.stringify(uB));
+        window.dispatchEvent(new StorageEvent("storage", { key: "token", newValue: tB, storageArea: window.localStorage }));
+      }, { tB: tokenB, uB: userB });
+
+      await page.goto(`${baseUrl}/sites`, { waitUntil: "networkidle" });
+      releaseA();
+      await page.waitForTimeout(300);
+
+      assert.ok(refreshBodies.includes("ref-B"), "User B must start its own refresh with ref-B instead of awaiting User A's refreshPromise");
+      assert.equal(await page.evaluate(() => localStorage.getItem("token")), tokenRefreshed, "User B's refreshed token must persist even after User A's refresh fails");
+      pass("REG-P6-027", "refreshPromise is session-scoped and isolated from prior session failures");
+      await ctx.close();
+    }
+
+    // REG-P6-028: Finding C — Unchecked Remember Me must NEVER fall back to localStorage when sessionStorage is unavailable
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
+      await attachMocks(page);
+      await page.addInitScript(() => {
+        localStorage.setItem("theme", "light");
+        Object.defineProperty(window, "sessionStorage", {
+          get() { throw new DOMException("Blocked", "SecurityError"); },
+        });
+      });
+      await page.goto(`${baseUrl}/login`, { waitUntil: "networkidle" });
+      await page.fill('input[name="email"]', "a@example.com");
+      await page.fill('input[name="password"]', "StrongPass123!");
+      await page.click('button[type="submit"]');
+      await page.waitForTimeout(400);
+
+      const st = await page.evaluate(() => ({
+        lTok: localStorage.getItem("token"),
+        lUser: localStorage.getItem("user"),
+        theme: localStorage.getItem("theme"),
+      }));
+      assert.equal(st.lTok, null, "Unchecked Remember Me must NEVER fall back to localStorage");
+      assert.equal(st.lUser, null, "Unchecked Remember Me must NEVER store user in localStorage");
+      assert.equal(st.theme, "light", "Theme preference must remain intact");
+      pass("REG-P6-028", "Unchecked Remember Me never silently upgrades to localStorage when sessionStorage fails");
+      await ctx.close();
+    }
+
+    // REG-P6-029: Concurrent 401s share single-flight refresh and replay each request once
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
+      let refreshCount = 0;
+      const oldCallsByPath = new Map();
+      const newCallsByPath = new Map();
+      let refreshStarted;
+      const refreshStartedPromise = new Promise((r) => { refreshStarted = r; });
+      let releaseRefresh;
+      const refreshGate = new Promise((r) => { releaseRefresh = r; });
+
+      await page.route("**/api/v1/**", async (route) => {
+        const url = route.request().url();
+        const pathname = new URL(url).pathname;
+        const auth = route.request().headers()["authorization"] || "";
+        if (url.includes("/auth/profile")) {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: userA }) });
+        }
+        if (url.includes("/subscriptions/current")) {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { status: "ACTIVE", plan: { name: "Pro" } } }) });
+        }
+        if (url.includes("/auth/refresh-token")) {
+          refreshCount += 1;
+          refreshStarted();
+          await refreshGate;
+          return route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ success: true, data: { accessToken: tokenRefreshed, refreshToken: "ref-A2" } }),
+          });
+        }
+        if (url.includes("/dashboard")) {
+          if (auth.includes(tokenRefreshed)) {
+            newCallsByPath.set(pathname, (newCallsByPath.get(pathname) || 0) + 1);
+            return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: {} }) });
+          }
+          oldCallsByPath.set(pathname, (oldCallsByPath.get(pathname) || 0) + 1);
+          return route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ success: false, message: "Token expired" }) });
+        }
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+      });
+
+      await page.addInitScript(({ t, u }) => {
+        if (!sessionStorage.getItem("__seeded_29")) {
+          sessionStorage.setItem("__seeded_29", "1");
+          sessionStorage.setItem("token", t);
+          sessionStorage.setItem("accessToken", t);
+          sessionStorage.setItem("refreshToken", "ref-A");
+          sessionStorage.setItem("user", JSON.stringify(u));
+        }
+      }, { t: tokenA, u: userA });
+
+      await page.goto(`${baseUrl}/dashboard`, { waitUntil: "domcontentloaded" });
+      await refreshStartedPromise;
+      await page.waitForTimeout(200);
+      releaseRefresh();
+      await page.waitForLoadState("networkidle");
+      await page.waitForTimeout(250);
+
+      assert.equal(refreshCount, 1, "Concurrent 401s in same session must produce exactly 1 refresh");
+      assert.ok(oldCallsByPath.size >= 2, `Expected multiple concurrent 401s, got ${oldCallsByPath.size}`);
+      for (const [pathname, oldCount] of oldCallsByPath.entries()) {
+        assert.equal(oldCount, 1, `Expected 1 initial 401 for ${pathname}`);
+        assert.equal(newCallsByPath.get(pathname), 1, `Expected exactly 1 replay for ${pathname}`);
+      }
+      assert.equal(await page.evaluate(() => sessionStorage.getItem("token")), tokenRefreshed);
+      pass("REG-P6-029", "Concurrent 401s share one refresh and replay each request once");
+      await ctx.close();
+    }
+
+    // REG-P6-030: Storage write failure during token refresh clears session cleanly instead of leaving stale React auth
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
+      let refreshStarted;
+      const refreshStartedPromise = new Promise((r) => { refreshStarted = r; });
+      let releaseRefresh;
+      const refreshGate = new Promise((r) => { releaseRefresh = r; });
+
+      await page.route("**/api/v1/**", async (route) => {
+        const url = route.request().url();
+        if (url.includes("/auth/profile")) {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: userA }) });
+        }
+        if (url.includes("/subscriptions/current")) {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { status: "ACTIVE", plan: { name: "Pro" } } }) });
+        }
+        if (url.includes("/workers")) {
+          return route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ success: false, message: "Token expired" }) });
+        }
+        if (url.includes("/auth/refresh-token")) {
+          refreshStarted();
+          await refreshGate;
+          return route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ success: true, data: { accessToken: tokenRefreshed, refreshToken: "ref-A2" } }),
+          });
+        }
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+      });
+
+      await page.addInitScript(({ t, u }) => {
+        if (!sessionStorage.getItem("__seeded_30")) {
+          sessionStorage.setItem("__seeded_30", "1");
+          sessionStorage.setItem("token", t);
+          sessionStorage.setItem("accessToken", t);
+          sessionStorage.setItem("refreshToken", "ref-A");
+          sessionStorage.setItem("user", JSON.stringify(u));
+        }
+      }, { t: tokenA, u: userA });
+
+      await page.goto(`${baseUrl}/workers`, { waitUntil: "domcontentloaded" });
+      await refreshStartedPromise;
+
+      // Simulate quota/write failure on sessionStorage token writes while refresh is in-flight
+      await page.evaluate(() => {
+        const origSetItem = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+          if (this === window.sessionStorage && (key === "token" || key === "accessToken" || key === "refreshToken")) {
+            throw new DOMException("QuotaExceededError", "QuotaExceededError");
+          }
+          return origSetItem.call(this, key, value);
+        };
+      });
+
+      releaseRefresh();
+      await page.waitForFunction(() => window.location.pathname === "/login", { timeout: 5000 });
+      assert.equal(await page.evaluate(() => sessionStorage.getItem("token")), null, "Failed refresh write must leave storage cleared");
+      pass("REG-P6-030", "Storage write failure during token refresh clears session cleanly");
+      await ctx.close();
+    }
+
+    // REG-P6-031: Simultaneous cross-tab AUTH_CLEARED with equal timestamp does not invalidate newer local session
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
+      await attachMocks(page);
+      await page.addInitScript(() => {
+        const fixedNow = 1700000000000;
+        Date.now = () => fixedNow;
+      });
+      await page.goto(`${baseUrl}/login`, { waitUntil: "networkidle" });
+      await page.fill('input[name="email"]', "a@example.com");
+      await page.fill('input[name="password"]', "StrongPass123!");
+      await page.click('button[type="submit"]');
+      await page.waitForFunction(() => window.location.pathname !== "/login", { timeout: 5000 });
+
+      await page.evaluate(() => {
+        const ch = new BroadcastChannel("cwm_auth_sync");
+        ch.postMessage({ type: "AUTH_CLEARED", senderId: "other-tab", timestamp: 1700000000000 });
+        ch.close();
+      });
+      await page.waitForTimeout(250);
+
+      assert.notEqual(await page.evaluate(() => window.location.pathname), "/login", "Equal-timestamp cross-tab clear must not invalidate local session");
+      assert.ok(await page.evaluate(() => Boolean(sessionStorage.getItem("token"))), "Session token must remain intact");
+      pass("REG-P6-031", "Equal-timestamp cross-tab event does not invalidate local session");
+      await ctx.close();
+    }
+
+    // REG-P6-032: BroadcastChannel payloads and console errors never expose raw refresh tokens
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
+      await attachMocks(page);
+      const consoleErrors = [];
+      page.on("console", (msg) => {
+        if (msg.type() === "error") consoleErrors.push(msg.text());
+      });
+      await page.addInitScript(() => {
+        window.__bcPayloads = [];
+        const origPost = BroadcastChannel.prototype.postMessage;
+        BroadcastChannel.prototype.postMessage = function (msg) {
+          window.__bcPayloads.push(JSON.stringify(msg));
+          return origPost.call(this, msg);
+        };
+      });
+
+      await page.goto(`${baseUrl}/login`, { waitUntil: "networkidle" });
+      await page.fill('input[name="email"]', "a@example.com");
+      await page.fill('input[name="password"]', "StrongPass123!");
+      await page.click('button[type="submit"]');
+      await page.waitForFunction(() => window.location.pathname !== "/login", { timeout: 5000 });
+
+      const bcPayloads = await page.evaluate(() => window.__bcPayloads || []);
+      assert.ok(bcPayloads.length > 0, "BroadcastChannel should emit auth sync events");
+      for (const payload of bcPayloads) {
+        assert.equal(payload.includes("ref-A"), false, "BroadcastChannel payload must never contain refreshToken");
+        assert.equal(payload.includes("eyJ"), false, "BroadcastChannel payload must never contain JWT");
+      }
+      for (const errText of consoleErrors) {
+        assert.equal(errText.includes("ref-A"), false, "Console errors must never contain refreshToken");
+      }
+      pass("REG-P6-032", "BroadcastChannel payloads and error logs never expose refresh tokens");
+      await ctx.close();
+    }
+
     console.log(`PHASE6_TOTAL=${results.length} PASS=${results.length}`);
   } finally {
     await browser?.close();
