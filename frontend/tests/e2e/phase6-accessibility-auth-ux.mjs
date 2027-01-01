@@ -946,6 +946,96 @@ const main = async () => {
       await ctx.close();
     }
 
+    // REG-P6-033: BUG-018 — Dashboard Sidebar LogoutButton & LogoutConfirmBtn meet >= 4.5:1 contrast across normal, hover, and focus in dark & light themes
+    {
+      const measureElementContrast = async (locator) => locator.evaluate((el) => {
+        const parseRgb = (str) => {
+          const m = str.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+          return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+        };
+        const lum = ([r, g, b]) => {
+          const srgb = [r, g, b].map((v) => {
+            const c = v / 255;
+            return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+          });
+          return 0.2126 * srgb[0] + 0.7152 * srgb[1] + 0.0722 * srgb[2];
+        };
+        const st = getComputedStyle(el);
+        const fg = parseRgb(st.color);
+        const bg = parseRgb(st.backgroundColor);
+        if (!fg || !bg) return null;
+        const l1 = lum(fg);
+        const l2 = lum(bg);
+        const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+        return { fg: st.color, bg: st.backgroundColor, ratio: Number(ratio.toFixed(2)), text: (el.innerText || "").trim() };
+      });
+
+      const observedRatios = [];
+      for (const theme of ["dark", "light"]) {
+        const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+        const page = await ctx.newPage();
+        await attachMocks(page);
+        await page.addInitScript(({ th, t, u }) => {
+          localStorage.setItem("theme", th);
+          localStorage.setItem("token", t);
+          localStorage.setItem("accessToken", t);
+          localStorage.setItem("refreshToken", "ref-A");
+          localStorage.setItem("user", JSON.stringify(u));
+        }, { th: theme, t: tokenA, u: userA });
+
+        await page.goto(`${baseUrl}/dashboard`, { waitUntil: "networkidle" });
+        await page.locator("main").first().waitFor({ state: "visible", timeout: 10000 });
+        await page.locator("aside").first().waitFor({ state: "visible", timeout: 10000 });
+
+        const logoutBtns = page.locator("aside button", { hasText: /^logout$/i });
+        await logoutBtns.first().waitFor({ state: "visible", timeout: 10000 });
+        assert.equal(await logoutBtns.count(), 1, `Expected 1 Sidebar LogoutButton in ${theme} mode`);
+        const logoutBtn = logoutBtns.first();
+
+        // Normal, hover, and focus states (after 350ms CSS transition settle)
+        await page.waitForTimeout(350);
+        const norm = await measureElementContrast(logoutBtn);
+        assert.ok(norm && norm.ratio >= 4.5, `${theme} LogoutButton normal contrast ${norm?.ratio} < 4.5`);
+
+        await logoutBtn.hover();
+        await page.waitForTimeout(350);
+        const hov = await measureElementContrast(logoutBtn);
+        assert.ok(hov && hov.ratio >= 4.5, `${theme} LogoutButton hover contrast ${hov?.ratio} < 4.5`);
+
+        await page.mouse.move(0, 0);
+        await logoutBtn.focus();
+        await page.waitForTimeout(350);
+        const foc = await measureElementContrast(logoutBtn);
+        assert.ok(foc && foc.ratio >= 4.5, `${theme} LogoutButton focus contrast ${foc?.ratio} < 4.5`);
+
+        // Open logout confirmation dialog (do not click confirm button)
+        await logoutBtn.click();
+        await page.locator("aside h3", { hasText: /confirm logout/i }).waitFor({ state: "visible", timeout: 5000 });
+        assert.equal(await logoutBtns.count(), 2, `Expected LogoutConfirmBtn in dialog in ${theme} mode`);
+        const confirmBtn = logoutBtns.nth(1);
+        await confirmBtn.waitFor({ state: "visible", timeout: 5000 });
+
+        await page.waitForTimeout(350);
+        const cNorm = await measureElementContrast(confirmBtn);
+        assert.ok(cNorm && cNorm.ratio >= 4.5, `${theme} LogoutConfirmBtn normal contrast ${cNorm?.ratio} < 4.5`);
+
+        await confirmBtn.hover();
+        await page.waitForTimeout(350);
+        const cHov = await measureElementContrast(confirmBtn);
+        assert.ok(cHov && cHov.ratio >= 4.5, `${theme} LogoutConfirmBtn hover contrast ${cHov?.ratio} < 4.5`);
+
+        await page.mouse.move(0, 0);
+        await confirmBtn.focus();
+        await page.waitForTimeout(350);
+        const cFoc = await measureElementContrast(confirmBtn);
+        assert.ok(cFoc && cFoc.ratio >= 4.5, `${theme} LogoutConfirmBtn focus contrast ${cFoc?.ratio} < 4.5`);
+
+        observedRatios.push(`${theme}:${norm.ratio}/${hov.ratio}/${cNorm.ratio}/${cHov.ratio}`);
+        await ctx.close();
+      }
+      pass("REG-P6-033", `LogoutButton & LogoutConfirmBtn contrast >= 4.5:1 across normal/hover/focus (${observedRatios.join(", ")})`);
+    }
+
     console.log(`PHASE6_TOTAL=${results.length} PASS=${results.length}`);
   } finally {
     await browser?.close();

@@ -215,8 +215,8 @@ export const LogoutButton = styled.button`
   width: 100%;
   margin-top: 1rem;
   border: none;
-  background: var(--danger);
-  color: white;
+  background: #dc2626;
+  color: var(--text-on-danger, #ffffff);
   padding: 0.85rem;
   border-radius: 0.8rem;
   cursor: pointer;
@@ -228,7 +228,7 @@ export const LogoutButton = styled.button`
   gap: 0.5rem;
 
   &:hover {
-    background: var(--danger-hover);
+    background: #b91c1c;
     transform: translateY(-1px);
     box-shadow: 0 4px 12px rgba(220, 38, 38, 0.3);
   }
@@ -295,15 +295,15 @@ export const LogoutConfirmBtn = styled.button`
   padding: 0.6rem 1.5rem;
   border: none;
   border-radius: 0.6rem;
-  background: var(--danger);
-  color: white;
+  background: #dc2626;
+  color: var(--text-on-danger, #ffffff);
   font-weight: 600;
   font-size: 0.85rem;
   cursor: pointer;
   transition: 0.2s;
 
   &:hover {
-    background: var(--danger-hover);
+    background: #b91c1c;
   }
 
   &:focus-visible {
