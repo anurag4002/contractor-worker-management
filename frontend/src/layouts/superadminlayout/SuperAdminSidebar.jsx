@@ -93,6 +93,7 @@ const SuperAdminSidebar = ({ sidebarOpen, onClose }) => {
                 <MenuItem key={item.id}>
                   <NavLink
                     to={item.path}
+                    aria-label={item.title}
                     style={{
                       textDecoration: "none",
                       display: "block",
@@ -105,7 +106,7 @@ const SuperAdminSidebar = ({ sidebarOpen, onClose }) => {
                   >
                     {({ isActive }) => (
                       <MenuButton
-                        type="button"
+                        as="span"
                         $active={isActive}
                         $sidebarOpen={sidebarOpen}
                       >
