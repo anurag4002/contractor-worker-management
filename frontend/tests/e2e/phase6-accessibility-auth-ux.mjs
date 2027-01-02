@@ -1036,6 +1036,180 @@ const main = async () => {
       pass("REG-P6-033", `LogoutButton & LogoutConfirmBtn contrast >= 4.5:1 across normal/hover/focus (${observedRatios.join(", ")})`);
     }
 
+    // REG-P6-034: BUG-027 — Super Admin active navigation contrast >= 4.5:1 across normal/hover/focus in dark & light themes
+    {
+      const userSuper = { _id: "uS", name: "Super Admin", email: "sa@example.com", role: "SUPER_ADMIN", subscriptionStatus: "ACTIVE" };
+      const tokenSuper = makeJwt("uS");
+      const measureNavContrast = async (linkLocator) => linkLocator.evaluate((linkEl) => {
+        const parseRgb = (str) => {
+          const m = str.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+          return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+        };
+        const lum = ([r, g, b]) => {
+          const srgb = [r, g, b].map((v) => {
+            const c = v / 255;
+            return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+          });
+          return 0.2126 * srgb[0] + 0.7152 * srgb[1] + 0.0722 * srgb[2];
+        };
+        const inner = linkEl.querySelector("span") || linkEl;
+        const stInner = getComputedStyle(inner);
+        const stLink = getComputedStyle(linkEl);
+        const fg = parseRgb(stInner.color);
+        const bg = parseRgb(stInner.backgroundColor);
+        if (!fg || !bg) return null;
+        const l1 = lum(fg);
+        const l2 = lum(bg);
+        const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+        return {
+          fg: stInner.color,
+          bg: stInner.backgroundColor,
+          boxShadow: stInner.boxShadow,
+          linkOutline: stLink.outlineStyle !== "none" ? `${stLink.outlineWidth} ${stLink.outlineStyle}` : "none",
+          rawRatio: ratio,
+          ratio: Number(ratio.toFixed(2)),
+        };
+      });
+
+      const waitForStyleStable = async (linkLocator) => {
+        await linkLocator.evaluate((el) => new Promise((resolve) => {
+          const inner = el.querySelector("span") || el;
+          let last = "";
+          let sameCount = 0;
+          const tick = () => {
+            const s = getComputedStyle(inner);
+            const cur = `${s.color}|${s.backgroundColor}|${s.boxShadow}`;
+            if (cur === last) {
+              sameCount += 1;
+              if (sameCount >= 2) return resolve();
+            } else {
+              last = cur;
+              sameCount = 0;
+            }
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        }));
+      };
+
+      const ratios = [];
+      for (const theme of ["dark", "light"]) {
+        const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+        const page = await ctx.newPage();
+        await page.route("**/api/v1/**", async (route) => {
+          const url = route.request().url();
+          if (url.includes("/auth/profile")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: userSuper }) });
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+        });
+        await page.addInitScript(({ th, t, u }) => {
+          localStorage.setItem("theme", th);
+          localStorage.setItem("token", t);
+          localStorage.setItem("accessToken", t);
+          localStorage.setItem("refreshToken", "ref-S");
+          localStorage.setItem("user", JSON.stringify(u));
+        }, { th: theme, t: tokenSuper, u: userSuper });
+
+        await page.goto(`${baseUrl}/super-admin/dashboard`, { waitUntil: "networkidle" });
+        await page.locator("main").first().waitFor({ state: "visible", timeout: 10000 });
+        const navLinks = page.locator("nav a");
+        await navLinks.first().waitFor({ state: "visible", timeout: 10000 });
+        assert.equal(await navLinks.count(), 6, `Expected 6 Super Admin nav links in ${theme}`);
+
+        const activeLink = page.locator('nav a[href="/super-admin/dashboard"]');
+        await activeLink.waitFor({ state: "visible", timeout: 10000 });
+        await waitForStyleStable(activeLink);
+
+        const norm = await measureNavContrast(activeLink);
+        assert.ok(norm && norm.rawRatio >= 4.5, `${theme} active nav normal contrast ${norm?.rawRatio} < 4.5`);
+        assert.ok(norm.boxShadow && norm.boxShadow !== "none", `${theme} active nav must have non-color indicator`);
+
+        await activeLink.hover();
+        await waitForStyleStable(activeLink);
+        const hov = await measureNavContrast(activeLink);
+        assert.ok(hov && hov.rawRatio >= 4.5, `${theme} active nav hover contrast ${hov?.rawRatio} < 4.5`);
+
+        await page.mouse.move(0, 0);
+        await activeLink.focus();
+        await waitForStyleStable(activeLink);
+        const foc = await measureNavContrast(activeLink);
+        assert.ok(foc && foc.rawRatio >= 4.5, `${theme} active nav focus contrast ${foc?.rawRatio} < 4.5`);
+        assert.notEqual(foc.linkOutline, "none", `${theme} active nav focus outline must be visible`);
+
+        // Active + hover + focus combined
+        await activeLink.hover();
+        await waitForStyleStable(activeLink);
+        const hovFoc = await measureNavContrast(activeLink);
+        assert.ok(hovFoc && hovFoc.rawRatio >= 4.5, `${theme} active+hover+focus contrast ${hovFoc?.rawRatio} < 4.5`);
+
+        ratios.push(`${theme}:${norm.ratio}/${hov.ratio}/${foc.ratio}`);
+        await ctx.close();
+      }
+      pass("REG-P6-034", `Super Admin active nav contrast >= 4.5:1 across normal/hover/focus (${ratios.join(", ")})`);
+    }
+
+    // REG-P6-035: BUG-027 — Super Admin routes, accessible nav names, no nested buttons, mobile drawer & zero overflow
+    {
+      const userSuper = { _id: "uS", name: "Super Admin", email: "sa@example.com", role: "SUPER_ADMIN", subscriptionStatus: "ACTIVE" };
+      const tokenSuper = makeJwt("uS");
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
+      await page.route("**/api/v1/**", async (route) => {
+        const url = route.request().url();
+        if (url.includes("/auth/profile")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: userSuper }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+      });
+      await page.addInitScript(({ t, u }) => {
+        localStorage.setItem("theme", "dark");
+        localStorage.setItem("token", t);
+        localStorage.setItem("accessToken", t);
+        localStorage.setItem("refreshToken", "ref-S");
+        localStorage.setItem("user", JSON.stringify(u));
+      }, { t: tokenSuper, u: userSuper });
+
+      for (const route of ["/super-admin/dashboard", "/super-admin/contractors", "/super-admin/subscriptions", "/super-admin/payments", "/super-admin/expiring", "/super-admin/plans"]) {
+        await page.goto(`${baseUrl}${route}`, { waitUntil: "networkidle" });
+        await page.locator(`nav a[href="${route}"]`).waitFor({ state: "visible", timeout: 10000 });
+        const navAudit = await page.evaluate((r) => {
+          const links = Array.from(document.querySelectorAll("nav a"));
+          const unnamed = links.filter((a) => !(a.getAttribute("aria-label") || a.innerText || "").trim()).length;
+          const labelMismatch = links.filter((a) => (a.getAttribute("aria-label") || "").trim() !== (a.innerText || "").trim()).length;
+          const nestedButtons = links.filter((a) => a.querySelector("button")).length;
+          const active = document.querySelector(`nav a[href="${r}"]`);
+          const activeOk = active?.getAttribute("aria-current") === "page";
+          return { count: links.length, unnamed, labelMismatch, nestedButtons, activeOk };
+        }, route);
+        assert.equal(navAudit.count, 6);
+        assert.equal(navAudit.unnamed, 0, "All Super Admin nav links must have accessible names");
+        assert.equal(navAudit.labelMismatch, 0, "aria-label must match visible nav text");
+        assert.equal(navAudit.nestedButtons, 0, "Super Admin nav links must not nest <button> inside <a>");
+        assert.equal(navAudit.activeOk, true, `Active nav link should match ${route}`);
+      }
+
+      // Keyboard Tab traversal across nav links (no duplicate stops) & Enter activates navigation
+      await page.goto(`${baseUrl}/super-admin/dashboard`, { waitUntil: "networkidle" });
+      await page.locator('nav a[href="/super-admin/dashboard"]').focus();
+      const visitedHrefs = [];
+      for (let i = 0; i < 6; i += 1) {
+        const href = await page.evaluate(() => document.activeElement?.getAttribute("href"));
+        visitedHrefs.push(href);
+        if (i < 5) await page.keyboard.press("Tab");
+      }
+      assert.equal(new Set(visitedHrefs).size, 6, "Tab must reach all 6 unique nav links without duplicate stops");
+      await page.keyboard.press("Enter");
+      await page.locator('nav a[href="/super-admin/plans"][aria-current="page"]').waitFor({ state: "visible", timeout: 5000 });
+
+      // Mobile drawer open/closed without horizontal overflow
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.locator("main").first().waitFor({ state: "visible", timeout: 10000 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, "No horizontal overflow at 390x844");
+      const menuBtn = page.locator("header button").first();
+      await menuBtn.click();
+      await page.locator('nav a[href="/super-admin/plans"]').waitFor({ state: "visible", timeout: 5000 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, "No overflow when mobile drawer is open");
+      pass("REG-P6-035", "Super Admin routes, accessible nav names, non-nested links, and mobile drawer verified");
+      await ctx.close();
+    }
+
     console.log(`PHASE6_TOTAL=${results.length} PASS=${results.length}`);
   } finally {
     await browser?.close();

@@ -78,25 +78,44 @@ export const Menu = styled.nav`
   gap: 0.25rem;
 `;
 
-export const MenuItem = styled.div``;
+export const MenuItem = styled.div`
+  a {
+    border-radius: 0.5rem;
+  }
+
+  a:focus-visible {
+    outline: 2px solid var(--link-color);
+    outline-offset: 2px;
+  }
+`;
 
 export const MenuButton = styled.button`
   width: 100%;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 0.75rem;
   padding: 0.65rem 0.9rem;
   border: none;
-  background: transparent;
-  color: ${({ $active }) => ($active ? "var(--primary)" : "var(--text-secondary)")};
+  background: ${({ $active }) => ($active ? "var(--primary-light)" : "transparent")};
+  color: ${({ $active }) => ($active ? "var(--link-color)" : "var(--text-secondary)")};
+  box-shadow: ${({ $active }) =>
+    $active ? "inset 3px 0 0 var(--link-color)" : "none"};
   font-size: 0.95rem;
   font-weight: ${({ $active }) => ($active ? 600 : 500)};
   cursor: pointer;
   border-radius: 0.5rem;
-  transition: background 0.2s;
+  transition: background 0.2s, color 0.2s;
 
   &:hover {
-    background: var(--surface-hover);
+    background: ${({ $active }) =>
+      $active ? "var(--primary-light)" : "var(--surface-hover)"};
+    color: ${({ $active }) => ($active ? "var(--link-hover)" : "var(--text)")};
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--link-color);
+    outline-offset: 2px;
   }
 
   svg {
