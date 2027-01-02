@@ -1363,85 +1363,98 @@ const main = async () => {
       pass("REG-P6-037", `All 14 Super Admin <th> headers >= 4.5:1 across dark & light (${observed.join(", ")})`);
     }
 
-    // REG-P6-038: BUG-030 — Super Admin mobile drawer ARIA, focus exclusion when closed, focus trap, Escape/backdrop/nav dismissal, resize & reduced-motion
+    // REG-P6-038: BUG-030 — Super Admin mobile drawer ARIA, focus exclusion, trap, Escape/backdrop/nav dismissal, and desktop resize across both motion modes
     {
       const userSuper = { _id: "uS", name: "Super Admin", email: "sa@example.com", role: "SUPER_ADMIN", subscriptionStatus: "ACTIVE" };
       const tokenSuper = makeJwt("uS");
-      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
-      const page = await ctx.newPage();
-      await page.route("**/api/v1/**", async (route) => {
-        const url = route.request().url();
-        if (url.includes("/auth/profile")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: userSuper }) });
-        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
-      });
-      await page.addInitScript(({ t, u }) => {
-        localStorage.setItem("theme", "dark");
-        localStorage.setItem("token", t);
-        localStorage.setItem("accessToken", t);
-        localStorage.setItem("refreshToken", "ref-S");
-        localStorage.setItem("user", JSON.stringify(u));
-      }, { t: tokenSuper, u: userSuper });
+      for (const reducedMotion of ["no-preference", "reduce"]) {
+        const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion });
+        const page = await ctx.newPage();
+        await page.route("**/api/v1/**", async (route) => {
+          const url = route.request().url();
+          if (url.includes("/auth/profile")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: userSuper }) });
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+        });
+        await page.addInitScript(({ t, u }) => {
+          localStorage.setItem("theme", "dark");
+          localStorage.setItem("token", t);
+          localStorage.setItem("accessToken", t);
+          localStorage.setItem("refreshToken", "ref-S");
+          localStorage.setItem("user", JSON.stringify(u));
+        }, { t: tokenSuper, u: userSuper });
 
-      await page.goto(`${baseUrl}/super-admin/dashboard`, { waitUntil: "networkidle" });
-      const toggle = page.locator('button[aria-controls="super-admin-sidebar"]');
-      await toggle.waitFor({ state: "visible", timeout: 10000 });
+        await page.goto(`${baseUrl}/super-admin/dashboard`, { waitUntil: "networkidle" });
+        const toggle = page.locator('button[aria-controls="super-admin-sidebar"]');
+        await toggle.waitFor({ state: "visible", timeout: 10000 });
 
-      // Initially closed: aria-expanded="false", sidebar aria-hidden="true", closed links excluded from Tab order
-      assert.equal(await toggle.getAttribute("aria-expanded"), "false");
-      assert.equal(await page.locator("#super-admin-sidebar").getAttribute("aria-hidden"), "true");
-      await toggle.focus();
-      await page.keyboard.press("Shift+Tab");
-      const focusedClosed = await page.evaluate(() => document.activeElement?.closest("#super-admin-sidebar") !== null);
-      assert.equal(focusedClosed, false, "Closed mobile drawer links must not receive Tab/Shift+Tab focus");
+        // Initially closed: aria-expanded="false", sidebar aria-hidden="true" & inert=true, closed links excluded from Tab order
+        assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+        assert.equal(await page.locator("#super-admin-sidebar").getAttribute("aria-hidden"), "true");
+        const closedInert = await page.evaluate(() => {
+          const sb = document.querySelector("#super-admin-sidebar");
+          return { inert: sb?.inert, hasAttr: sb?.hasAttribute("inert") };
+        });
+        assert.equal(closedInert.inert, true);
+        assert.equal(closedInert.hasAttr, true);
 
-      // Open drawer: aria-expanded="true", focus moves into drawer (Close button), body scroll locked, background inert
-      await toggle.click();
-      assert.equal(await toggle.getAttribute("aria-expanded"), "true");
-      await page.locator('button[aria-label="Close navigation menu"]').waitFor({ state: "visible", timeout: 5000 });
-      await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Close navigation menu");
-      const openState = await page.evaluate(() => ({
-        role: document.querySelector("#super-admin-sidebar")?.getAttribute("role"),
-        modal: document.querySelector("#super-admin-sidebar")?.getAttribute("aria-modal"),
-        overflow: document.body.style.overflow,
-      }));
-      assert.equal(openState.role, "dialog");
-      assert.equal(openState.modal, "true");
-      assert.equal(openState.overflow, "hidden");
+        await toggle.focus();
+        await page.keyboard.press("Shift+Tab");
+        const focusedClosed = await page.evaluate(() => document.activeElement?.closest("#super-admin-sidebar") !== null);
+        assert.equal(focusedClosed, false, "Closed mobile drawer links must not receive Tab/Shift+Tab focus");
 
-      // Tab trapping forward & reverse inside open drawer
-      await page.keyboard.press("Shift+Tab");
-      const wrappedToLast = await page.evaluate(() => document.activeElement?.closest("#super-admin-sidebar") !== null && document.activeElement?.textContent?.includes("Logout"));
-      assert.equal(wrappedToLast, true, "Shift+Tab from first drawer item must wrap to Logout inside drawer");
-      await page.keyboard.press("Tab");
-      const wrappedToFirst = await page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Close navigation menu");
-      assert.equal(wrappedToFirst, true, "Tab from last drawer item must wrap to Close button");
+        // Open drawer: aria-expanded="true", immediate focus on CloseButton without Tab or .focus()
+        await toggle.click();
+        assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+        await page.locator('button[aria-label="Close navigation menu"]').waitFor({ state: "visible", timeout: 5000 });
+        assert.equal(
+          await page.evaluate(() => document.activeElement?.getAttribute("aria-label")),
+          "Close navigation menu",
+          `Expected immediate CloseButton focus in ${reducedMotion} mode`
+        );
+        const openState = await page.evaluate(() => ({
+          role: document.querySelector("#super-admin-sidebar")?.getAttribute("role"),
+          modal: document.querySelector("#super-admin-sidebar")?.getAttribute("aria-modal"),
+          overflow: document.body.style.overflow,
+        }));
+        assert.equal(openState.role, "dialog");
+        assert.equal(openState.modal, "true");
+        assert.equal(openState.overflow, "hidden");
 
-      // Escape dismisses drawer and restores focus to toggle + restores body scroll
-      await page.keyboard.press("Escape");
-      await page.waitForFunction(() => document.querySelector('button[aria-controls="super-admin-sidebar"]')?.getAttribute("aria-expanded") === "false");
-      await page.waitForFunction(() => document.activeElement?.getAttribute("aria-controls") === "super-admin-sidebar");
-      assert.equal(await page.evaluate(() => document.body.style.overflow), "");
+        // Tab trapping forward & reverse inside open drawer
+        await page.keyboard.press("Shift+Tab");
+        const wrappedToLast = await page.evaluate(() => document.activeElement?.closest("#super-admin-sidebar") !== null && document.activeElement?.textContent?.includes("Logout"));
+        assert.equal(wrappedToLast, true, "Shift+Tab from first drawer item must wrap to Logout inside drawer");
+        await page.keyboard.press("Tab");
+        const wrappedToFirst = await page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Close navigation menu");
+        assert.equal(wrappedToFirst, true, "Tab from last drawer item must wrap to Close button");
 
-      // Repeated open/close + backdrop dismissal restores focus
-      await toggle.click();
-      await page.locator('button[aria-label="Close navigation menu"]').waitFor({ state: "visible", timeout: 5000 });
-      await page.mouse.click(350, 400);
-      await page.waitForFunction(() => document.querySelector('button[aria-controls="super-admin-sidebar"]')?.getAttribute("aria-expanded") === "false");
-      await page.waitForFunction(() => document.activeElement?.getAttribute("aria-controls") === "super-admin-sidebar");
+        // Escape dismisses drawer and restores focus to toggle + restores body scroll
+        await page.keyboard.press("Escape");
+        await page.waitForFunction(() => document.querySelector('button[aria-controls="super-admin-sidebar"]')?.getAttribute("aria-expanded") === "false");
+        await page.waitForFunction(() => document.activeElement?.getAttribute("aria-controls") === "super-admin-sidebar");
+        assert.equal(await page.evaluate(() => document.body.style.overflow), "");
 
-      // Navigation dismissal
-      await toggle.click();
-      await page.locator('nav a[href="/super-admin/plans"]').click();
-      await page.waitForURL("**/super-admin/plans");
-      await page.locator('nav a[href="/super-admin/plans"][aria-current="page"]').waitFor({ state: "attached", timeout: 5000 });
-      assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+        // Backdrop dismissal restores focus
+        await toggle.click();
+        await page.locator('button[aria-label="Close navigation menu"]').waitFor({ state: "visible", timeout: 5000 });
+        await page.mouse.click(350, 400);
+        await page.waitForFunction(() => document.querySelector('button[aria-controls="super-admin-sidebar"]')?.getAttribute("aria-expanded") === "false");
+        await page.waitForFunction(() => document.activeElement?.getAttribute("aria-controls") === "super-admin-sidebar");
 
-      // Desktop resize cleanup (390 -> 1024) restores persistent desktop sidebar
-      await page.setViewportSize({ width: 1024, height: 1366 });
-      await page.waitForFunction(() => document.querySelector("#super-admin-sidebar")?.getAttribute("aria-hidden") === null);
-      assert.equal(await page.locator('nav a[href="/super-admin/plans"]').isVisible(), true);
-      pass("REG-P6-038", "Super Admin mobile drawer ARIA, focus exclusion, trap, Escape/backdrop/nav dismissal, and desktop resize verified");
-      await ctx.close();
+        // Navigation dismissal
+        await toggle.click();
+        await page.locator('nav a[href="/super-admin/plans"]').click();
+        await page.waitForURL("**/super-admin/plans");
+        await page.locator('nav a[href="/super-admin/plans"][aria-current="page"]').waitFor({ state: "attached", timeout: 5000 });
+        assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+
+        // Desktop resize cleanup (390 -> 1024) restores persistent desktop sidebar
+        await page.setViewportSize({ width: 1024, height: 1366 });
+        await page.waitForFunction(() => document.querySelector("#super-admin-sidebar")?.getAttribute("aria-hidden") === null);
+        assert.equal(await page.locator('nav a[href="/super-admin/plans"]').isVisible(), true);
+        await ctx.close();
+      }
+      pass("REG-P6-038", "Super Admin mobile drawer ARIA, focus exclusion, trap, Escape/backdrop/nav dismissal, and desktop resize verified in no-preference & reduce");
     }
 
     // REG-P6-039: BUG-030 — Nested logout confirmation inside mobile drawer traps focus, layers Escape cleanly, and survives resize
@@ -1512,6 +1525,68 @@ const main = async () => {
       assert.equal(logoutCalls, 0);
       assert.equal(consoleErrors.length, 0);
       pass("REG-P6-039", "Nested logout confirmation focus trap, layered Escape dismissal, focus restoration, and resize cleanup verified");
+      await ctx.close();
+    }
+
+    // REG-P6-040: BUG-030 — 5x normal-motion open/close stability, native inert background isolation, and zero console warnings
+    {
+      const userSuper = { _id: "uS", name: "Super Admin", email: "sa@example.com", role: "SUPER_ADMIN", subscriptionStatus: "ACTIVE" };
+      const tokenSuper = makeJwt("uS");
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "no-preference" });
+      const page = await ctx.newPage();
+      const consoleIssues = [];
+      page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") consoleIssues.push(`${m.type()}:${m.text()}`); });
+      await page.route("**/api/v1/**", async (route) => {
+        const url = route.request().url();
+        if (url.includes("/auth/profile")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: userSuper }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+      });
+      await page.addInitScript(({ t, u }) => {
+        localStorage.setItem("theme", "dark");
+        localStorage.setItem("token", t);
+        localStorage.setItem("accessToken", t);
+        localStorage.setItem("refreshToken", "ref-S");
+        localStorage.setItem("user", JSON.stringify(u));
+      }, { t: tokenSuper, u: userSuper });
+
+      await page.goto(`${baseUrl}/super-admin/dashboard`, { waitUntil: "networkidle" });
+      const toggle = page.locator('button[aria-controls="super-admin-sidebar"]');
+      await toggle.waitFor({ state: "visible", timeout: 10000 });
+
+      for (let cycle = 1; cycle <= 5; cycle += 1) {
+        await toggle.click();
+        const activeLabel = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+        assert.equal(activeLabel, "Close navigation menu", `Cycle ${cycle}: CloseButton must receive immediate focus`);
+        const bgInert = await page.evaluate(() => {
+          const t = document.querySelector('button[aria-controls="super-admin-sidebar"]');
+          const wrapper = t?.closest("[inert]");
+          t?.focus();
+          return {
+            hasInertWrapper: Boolean(wrapper && wrapper.inert === true && wrapper.hasAttribute("inert")),
+            focusStillInDrawer: document.activeElement?.closest("#super-admin-sidebar") !== null,
+          };
+        });
+        assert.equal(bgInert.hasInertWrapper, true, `Cycle ${cycle}: background ContentWrapper must have native inert=true`);
+        assert.equal(bgInert.focusStillInDrawer, true, `Cycle ${cycle}: programmatic focus on inert background must be blocked`);
+        await page.keyboard.press("Escape");
+        await page.waitForFunction(() => document.querySelector('button[aria-controls="super-admin-sidebar"]')?.getAttribute("aria-expanded") === "false");
+        await page.waitForFunction(() => document.activeElement?.getAttribute("aria-controls") === "super-admin-sidebar");
+        const afterInert = await page.evaluate(() => Boolean(document.querySelector('button[aria-controls="super-admin-sidebar"]')?.closest("[inert]")));
+        assert.equal(afterInert, false, `Cycle ${cycle}: inert must be removed after dismissal`);
+      }
+
+      // Rapid open -> Escape -> immediate reopen before 0.25s closing transition completes
+      await toggle.click();
+      await page.keyboard.press("Escape");
+      await toggle.click();
+      await page.waitForTimeout(100);
+      const rapidReopenLabel = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+      assert.equal(rapidReopenLabel, "Close navigation menu", "Rapid reopen must keep focus on CloseButton without stale toggle focus");
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => document.querySelector('button[aria-controls="super-admin-sidebar"]')?.getAttribute("aria-expanded") === "false");
+
+      assert.equal(consoleIssues.length, 0, `Unexpected console warnings/errors: ${consoleIssues.join("; ")}`);
+      pass("REG-P6-040", "5x normal-motion drawer open/close cycles, native inert background isolation, and 0 console warnings verified");
       await ctx.close();
     }
 

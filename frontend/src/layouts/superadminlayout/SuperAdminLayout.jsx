@@ -65,7 +65,7 @@ const SuperAdminLayout = () => {
         onClose={() => setSidebarOpen(false)}
       />
       <ContentWrapper
-        inert={isMobile && sidebarOpen ? "" : undefined}
+        inert={isMobile && sidebarOpen}
         aria-hidden={isMobile && sidebarOpen ? "true" : undefined}
       >
         <TopBar>

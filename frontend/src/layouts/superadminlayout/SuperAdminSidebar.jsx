@@ -64,12 +64,17 @@ const SuperAdminSidebar = ({ sidebarOpen, isMobile, toggleRef, onClose }) => {
   const logoutBtnRef = useRef(null);
   const cancelBtnRef = useRef(null);
   const logoutConfirmCardRef = useRef(null);
+  const restoreFocusRafRef = useRef(null);
 
   const handleDrawerClose = useCallback(
     (restoreFocus = true) => {
       if (onClose) onClose();
       if (restoreFocus && isMobile) {
-        requestAnimationFrame(() => {
+        if (restoreFocusRafRef.current) {
+          cancelAnimationFrame(restoreFocusRafRef.current);
+        }
+        restoreFocusRafRef.current = requestAnimationFrame(() => {
+          restoreFocusRafRef.current = null;
           toggleRef?.current?.focus();
         });
       }
@@ -77,12 +82,23 @@ const SuperAdminSidebar = ({ sidebarOpen, isMobile, toggleRef, onClose }) => {
     [isMobile, onClose, toggleRef]
   );
 
+  useEffect(
+    () => () => {
+      if (restoreFocusRafRef.current) {
+        cancelAnimationFrame(restoreFocusRafRef.current);
+      }
+    },
+    []
+  );
+
   useEffect(() => {
     if (!isMobile || !sidebarOpen) return undefined;
-    const rafId = requestAnimationFrame(() => {
-      closeBtnRef.current?.focus();
-    });
-    return () => cancelAnimationFrame(rafId);
+    if (restoreFocusRafRef.current) {
+      cancelAnimationFrame(restoreFocusRafRef.current);
+      restoreFocusRafRef.current = null;
+    }
+    closeBtnRef.current?.focus();
+    return undefined;
   }, [isMobile, sidebarOpen]);
 
   useEffect(() => {
@@ -177,7 +193,7 @@ const SuperAdminSidebar = ({ sidebarOpen, isMobile, toggleRef, onClose }) => {
         id="super-admin-sidebar"
         $sidebarOpen={sidebarOpen}
         aria-hidden={isMobile && !sidebarOpen ? "true" : undefined}
-        inert={isMobile && !sidebarOpen ? "" : undefined}
+        inert={isMobile && !sidebarOpen}
         role={isMobile && sidebarOpen ? "dialog" : undefined}
         aria-modal={isMobile && sidebarOpen ? "true" : undefined}
         aria-label={isMobile && sidebarOpen ? "Super Admin navigation" : undefined}

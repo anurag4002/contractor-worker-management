@@ -21,7 +21,10 @@ export const SidebarContainer = styled.div`
       $sidebarOpen ? "translateX(0)" : "translateX(-100%)"};
     visibility: ${({ $sidebarOpen }) => ($sidebarOpen ? "visible" : "hidden")};
     pointer-events: ${({ $sidebarOpen }) => ($sidebarOpen ? "auto" : "none")};
-    transition: transform 0.25s ease, visibility 0.25s ease;
+    transition: ${({ $sidebarOpen }) =>
+      $sidebarOpen
+        ? "transform 0.25s ease, visibility 0s linear 0s"
+        : "transform 0.25s ease, visibility 0s linear 0.25s"};
     box-shadow: 4px 0 24px rgba(0,0,0,.4);
 
     @media (prefers-reduced-motion: reduce) {
