@@ -176,6 +176,8 @@ const Contractors = () => {
             onChange={(e) => setSearch(e.target.value)}
           />
           <FilterSelect
+            id="contractors-status-filter"
+            aria-label="Filter contractors by status"
             value={statusFilter}
             onChange={(e) => {
               setStatusFilter(e.target.value);
@@ -188,6 +190,8 @@ const Contractors = () => {
             <option value="INACTIVE">Inactive</option>
           </FilterSelect>
           <FilterSelect
+            id="contractors-subscription-filter"
+            aria-label="Filter contractors by subscription status"
             value={subscriptionFilter}
             onChange={(e) => {
               setSubscriptionFilter(e.target.value);

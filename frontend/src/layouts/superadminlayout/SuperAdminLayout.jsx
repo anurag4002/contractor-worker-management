@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { Outlet } from "react-router-dom";
 
 import SuperAdminSidebar from "./SuperAdminSidebar";
@@ -17,30 +17,40 @@ import {
 const MOBILE_QUERY = "(max-width: 768px)";
 
 const SuperAdminLayout = () => {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia(MOBILE_QUERY).matches : false
+  );
+  const [sidebarOpen, setSidebarOpen] = useState(() =>
+    typeof window !== "undefined" ? !window.matchMedia(MOBILE_QUERY).matches : true
+  );
+  const toggleRef = useRef(null);
 
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
     const mq = window.matchMedia(MOBILE_QUERY);
     const handler = (e) => {
-      if (e.matches) {
-        setSidebarOpen(false);
-      } else {
-        setSidebarOpen(true);
-      }
+      setIsMobile(e.matches);
+      setSidebarOpen(!e.matches);
     };
     if (mq.addEventListener) mq.addEventListener("change", handler);
     else mq.addListener(handler);
-    if (mq.matches) {
-      setSidebarOpen(false);
-    } else {
-      setSidebarOpen(true);
-    }
     return () => {
       if (mq.removeEventListener) mq.removeEventListener("change", handler);
       else mq.removeListener(handler);
     };
   }, []);
+
+  useEffect(() => {
+    if (!isMobile || !sidebarOpen) {
+      document.body.style.overflow = "";
+      return undefined;
+    }
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isMobile, sidebarOpen]);
 
   const toggleSidebar = () => {
     setSidebarOpen((prev) => !prev);
@@ -48,10 +58,25 @@ const SuperAdminLayout = () => {
 
   return (
     <LayoutWrapper>
-      <SuperAdminSidebar sidebarOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-      <ContentWrapper>
+      <SuperAdminSidebar
+        sidebarOpen={sidebarOpen}
+        isMobile={isMobile}
+        toggleRef={toggleRef}
+        onClose={() => setSidebarOpen(false)}
+      />
+      <ContentWrapper
+        inert={isMobile && sidebarOpen ? "" : undefined}
+        aria-hidden={isMobile && sidebarOpen ? "true" : undefined}
+      >
         <TopBar>
-          <TopBarToggle onClick={toggleSidebar} aria-label="Toggle sidebar">
+          <TopBarToggle
+            ref={toggleRef}
+            type="button"
+            onClick={toggleSidebar}
+            aria-label="Toggle sidebar"
+            aria-expanded={sidebarOpen}
+            aria-controls="super-admin-sidebar"
+          >
             ☰
           </TopBarToggle>
           <TopBarTitle>Platform Administration</TopBarTitle>
