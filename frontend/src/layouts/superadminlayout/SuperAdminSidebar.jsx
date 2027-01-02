@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 
 import superadminSidebarData from "./Sidebar.data.json";
@@ -11,6 +11,7 @@ import {
   FiAlertCircle,
   FiBox,
   FiLogOut,
+  FiX,
 } from "react-icons/fi";
 
 import {
@@ -19,6 +20,7 @@ import {
   LogoSection,
   LogoIcon,
   LogoText,
+  CloseButton,
   Menu,
   MenuItem,
   MenuButton,
@@ -50,10 +52,68 @@ const iconMap = {
   FiLogOut,
 };
 
-const SuperAdminSidebar = ({ sidebarOpen, onClose }) => {
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+const SuperAdminSidebar = ({ sidebarOpen, isMobile, toggleRef, onClose }) => {
   const navigate = useNavigate();
   const { logout } = useAuth();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const sidebarRef = useRef(null);
+  const closeBtnRef = useRef(null);
+  const logoutBtnRef = useRef(null);
+  const cancelBtnRef = useRef(null);
+  const logoutConfirmCardRef = useRef(null);
+
+  const handleDrawerClose = useCallback(
+    (restoreFocus = true) => {
+      if (onClose) onClose();
+      if (restoreFocus && isMobile) {
+        requestAnimationFrame(() => {
+          toggleRef?.current?.focus();
+        });
+      }
+    },
+    [isMobile, onClose, toggleRef]
+  );
+
+  useEffect(() => {
+    if (!isMobile || !sidebarOpen) return undefined;
+    const rafId = requestAnimationFrame(() => {
+      closeBtnRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [isMobile, sidebarOpen]);
+
+  useEffect(() => {
+    if (!isMobile || !sidebarOpen || showLogoutConfirm) return undefined;
+
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        handleDrawerClose(true);
+        return;
+      }
+      if (e.key !== "Tab" || !sidebarRef.current) return;
+      const focusables = Array.from(
+        sidebarRef.current.querySelectorAll(FOCUSABLE_SELECTOR)
+      ).filter((el) => el.offsetParent !== null);
+      if (focusables.length === 0) return;
+
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [isMobile, sidebarOpen, showLogoutConfirm, handleDrawerClose]);
 
   const handleLogoutClick = () => {
     setShowLogoutConfirm(true);
@@ -69,13 +129,59 @@ const SuperAdminSidebar = ({ sidebarOpen, onClose }) => {
     }
   };
 
-  const handleLogoutCancel = () => {
+  const handleLogoutCancel = useCallback(() => {
     setShowLogoutConfirm(false);
-  };
+    requestAnimationFrame(() => {
+      logoutBtnRef.current?.focus();
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!showLogoutConfirm) return undefined;
+    const rafId = requestAnimationFrame(() => {
+      cancelBtnRef.current?.focus();
+    });
+    const handleConfirmKeyDown = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        handleLogoutCancel();
+        return;
+      }
+      if (e.key !== "Tab" || !logoutConfirmCardRef.current) return;
+      const focusables = Array.from(
+        logoutConfirmCardRef.current.querySelectorAll(FOCUSABLE_SELECTOR)
+      ).filter((el) => el.offsetParent !== null);
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", handleConfirmKeyDown);
+    return () => {
+      cancelAnimationFrame(rafId);
+      document.removeEventListener("keydown", handleConfirmKeyDown);
+    };
+  }, [showLogoutConfirm, handleLogoutCancel]);
 
   return (
     <>
-      <SidebarContainer $sidebarOpen={sidebarOpen}>
+      <SidebarContainer
+        ref={sidebarRef}
+        id="super-admin-sidebar"
+        $sidebarOpen={sidebarOpen}
+        aria-hidden={isMobile && !sidebarOpen ? "true" : undefined}
+        inert={isMobile && !sidebarOpen ? "" : undefined}
+        role={isMobile && sidebarOpen ? "dialog" : undefined}
+        aria-modal={isMobile && sidebarOpen ? "true" : undefined}
+        aria-label={isMobile && sidebarOpen ? "Super Admin navigation" : undefined}
+      >
         <TopSection>
           <LogoSection>
             <LogoIcon>S</LogoIcon>
@@ -83,6 +189,14 @@ const SuperAdminSidebar = ({ sidebarOpen, onClose }) => {
               <h2>Super Admin</h2>
               <p>Platform Console</p>
             </LogoText>
+            <CloseButton
+              ref={closeBtnRef}
+              type="button"
+              aria-label="Close navigation menu"
+              onClick={() => handleDrawerClose(true)}
+            >
+              <FiX />
+            </CloseButton>
           </LogoSection>
 
           <Menu>
@@ -99,8 +213,8 @@ const SuperAdminSidebar = ({ sidebarOpen, onClose }) => {
                       display: "block",
                     }}
                     onClick={() => {
-                      if (window.innerWidth <= 768 && onClose) {
-                        onClose();
+                      if (isMobile) {
+                        handleDrawerClose(false);
                       }
                     }}
                   >
@@ -133,6 +247,7 @@ const SuperAdminSidebar = ({ sidebarOpen, onClose }) => {
           {sidebarOpen && (
             <>
               <LogoutButton
+                ref={logoutBtnRef}
                 type="button"
                 onClick={handleLogoutClick}
               >
@@ -142,17 +257,28 @@ const SuperAdminSidebar = ({ sidebarOpen, onClose }) => {
 
               {showLogoutConfirm && (
                 <LogoutConfirm>
-                  <LogoutConfirmOverlay />
-                  <LogoutConfirmCard>
-                    <LogoutConfirmTitle>Confirm Logout</LogoutConfirmTitle>
+                  <LogoutConfirmOverlay onClick={handleLogoutCancel} />
+                  <LogoutConfirmCard
+                    ref={logoutConfirmCardRef}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="super-admin-logout-confirm-title"
+                  >
+                    <LogoutConfirmTitle id="super-admin-logout-confirm-title">
+                      Confirm Logout
+                    </LogoutConfirmTitle>
                     <LogoutConfirmText>
                       Are you sure you want to log out?
                     </LogoutConfirmText>
                     <LogoutConfirmActions>
-                      <LogoutCancelBtn onClick={handleLogoutCancel}>
+                      <LogoutCancelBtn
+                        ref={cancelBtnRef}
+                        type="button"
+                        onClick={handleLogoutCancel}
+                      >
                         Cancel
                       </LogoutCancelBtn>
-                      <LogoutConfirmBtn onClick={handleLogoutConfirm}>
+                      <LogoutConfirmBtn type="button" onClick={handleLogoutConfirm}>
                         Logout
                       </LogoutConfirmBtn>
                     </LogoutConfirmActions>
@@ -164,8 +290,8 @@ const SuperAdminSidebar = ({ sidebarOpen, onClose }) => {
         </BottomSection>
       </SidebarContainer>
 
-      {sidebarOpen && (
-        <SidebarBackdrop onClick={onClose} />
+      {isMobile && sidebarOpen && (
+        <SidebarBackdrop onClick={() => handleDrawerClose(true)} />
       )}
     </>
   );

@@ -125,6 +125,8 @@ const Expiring = () => {
 
       <Toolbar>
         <FilterSelect
+          id="expiring-window-filter"
+          aria-label="Filter expiring subscriptions by time window"
           value={expiresWithin}
           onChange={(e) => {
             setExpiresWithin(Number(e.target.value));

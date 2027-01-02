@@ -83,7 +83,7 @@ export const TableHeaderCell = styled.th`
   text-align: left;
   padding: 0.85rem 1rem;
   font-weight: 700;
-  color: var(--text-secondary);
+  color: var(--text);
   font-size: 0.8rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;

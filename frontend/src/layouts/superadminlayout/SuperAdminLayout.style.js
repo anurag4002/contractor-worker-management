@@ -19,8 +19,14 @@ export const SidebarContainer = styled.div`
     z-index: 1100;
     transform: ${({ $sidebarOpen }) =>
       $sidebarOpen ? "translateX(0)" : "translateX(-100%)"};
-    transition: transform 0.25s ease;
+    visibility: ${({ $sidebarOpen }) => ($sidebarOpen ? "visible" : "hidden")};
+    pointer-events: ${({ $sidebarOpen }) => ($sidebarOpen ? "auto" : "none")};
+    transition: transform 0.25s ease, visibility 0.25s ease;
     box-shadow: 4px 0 24px rgba(0,0,0,.4);
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
   }
 `;
 
@@ -337,6 +343,39 @@ export const TopBarToggle = styled.button`
 
   &:hover {
     background: var(--surface-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--link-color);
+    outline-offset: 2px;
+  }
+
+  @media (min-width: 769px) {
+    display: none;
+  }
+`;
+
+export const CloseButton = styled.button`
+  margin-left: auto;
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 0.5rem;
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+
+  &:hover {
+    background: var(--surface-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--link-color);
+    outline-offset: 2px;
   }
 
   @media (min-width: 769px) {

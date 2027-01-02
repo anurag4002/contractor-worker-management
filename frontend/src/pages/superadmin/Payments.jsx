@@ -167,6 +167,8 @@ const Payments = () => {
             onChange={(e) => setSearch(e.target.value)}
           />
           <FilterSelect
+            id="payments-status-filter"
+            aria-label="Filter payments by status"
             value={statusFilter}
             onChange={(e) => {
               setStatusFilter(e.target.value);
@@ -181,6 +183,8 @@ const Payments = () => {
             <option value="CANCELLED">Cancelled</option>
           </FilterSelect>
           <FilterSelect
+            id="payments-cycle-filter"
+            aria-label="Filter payments by billing cycle"
             value={billingCycleFilter}
             onChange={(e) => {
               setBillingCycleFilter(e.target.value);

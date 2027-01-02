@@ -143,7 +143,10 @@ const main = async () => {
     {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
       const page = await ctx.newPage();
-      await page.goto(`${baseUrl}/login`, { waitUntil: "networkidle" });
+      await page.goto(`${baseUrl}/login`, { waitUntil: "domcontentloaded" });
+      await page.waitForFunction(() =>
+        document.body.innerText.replace(/\u00A0/g, " ").includes("Workforce With Confidence")
+      );
       const textVisible = await page.evaluate(() =>
         document.body.innerText.replace(/\u00A0/g, " ").includes("Workforce With Confidence")
       );
@@ -1194,7 +1197,20 @@ const main = async () => {
         visitedHrefs.push(href);
         if (i < 5) await page.keyboard.press("Tab");
       }
+      assert.equal(visitedHrefs.length, 6, "Tab traversal must record 6 stops");
       assert.equal(new Set(visitedHrefs).size, 6, "Tab must reach all 6 unique nav links without duplicate stops");
+      assert.deepEqual(
+        visitedHrefs,
+        [
+          "/super-admin/dashboard",
+          "/super-admin/contractors",
+          "/super-admin/subscriptions",
+          "/super-admin/payments",
+          "/super-admin/expiring",
+          "/super-admin/plans",
+        ],
+        "Tab sequence must match exact Super Admin nav order"
+      );
       await page.keyboard.press("Enter");
       await page.locator('nav a[href="/super-admin/plans"][aria-current="page"]').waitFor({ state: "visible", timeout: 5000 });
 
@@ -1207,6 +1223,295 @@ const main = async () => {
       await page.locator('nav a[href="/super-admin/plans"]').waitFor({ state: "visible", timeout: 5000 });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, "No overflow when mobile drawer is open");
       pass("REG-P6-035", "Super Admin routes, accessible nav names, non-nested links, and mobile drawer verified");
+      await ctx.close();
+    }
+
+    // REG-P6-036: BUG-028 — Super Admin filter dropdowns have unique IDs, meaningful accessible names, and functional filter/reset
+    {
+      const userSuper = { _id: "uS", name: "Super Admin", email: "sa@example.com", role: "SUPER_ADMIN", subscriptionStatus: "ACTIVE" };
+      const tokenSuper = makeJwt("uS");
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
+      const recordedQueries = [];
+      await page.route("**/api/v1/**", async (route) => {
+        const url = route.request().url();
+        recordedQueries.push(url);
+        if (url.includes("/auth/profile")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: userSuper }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+      });
+      await page.addInitScript(({ t, u }) => {
+        localStorage.setItem("theme", "dark");
+        localStorage.setItem("token", t);
+        localStorage.setItem("accessToken", t);
+        localStorage.setItem("refreshToken", "ref-S");
+        localStorage.setItem("user", JSON.stringify(u));
+      }, { t: tokenSuper, u: userSuper });
+
+      const expectedByRoute = {
+        "/super-admin/contractors": [
+          { id: "contractors-status-filter", label: "Filter contractors by status", nextVal: "ACTIVE" },
+          { id: "contractors-subscription-filter", label: "Filter contractors by subscription status", nextVal: "TRIAL" },
+        ],
+        "/super-admin/payments": [
+          { id: "payments-status-filter", label: "Filter payments by status", nextVal: "COMPLETED" },
+          { id: "payments-cycle-filter", label: "Filter payments by billing cycle", nextVal: "MONTHLY" },
+        ],
+        "/super-admin/expiring": [
+          { id: "expiring-window-filter", label: "Filter expiring subscriptions by time window", nextVal: "7" },
+        ],
+      };
+
+      const seenIds = new Set();
+      for (const [route, expectedSelects] of Object.entries(expectedByRoute)) {
+        await page.goto(`${baseUrl}${route}`, { waitUntil: "networkidle" });
+        await page.locator("select").first().waitFor({ state: "visible", timeout: 10000 });
+        const selects = await page.evaluate(() =>
+          Array.from(document.querySelectorAll("select")).map((s) => ({
+            id: s.id,
+            ariaLabel: s.getAttribute("aria-label"),
+          }))
+        );
+        assert.equal(selects.length, expectedSelects.length, `Expected ${expectedSelects.length} selects on ${route}`);
+        for (let i = 0; i < expectedSelects.length; i += 1) {
+          assert.equal(selects[i].id, expectedSelects[i].id);
+          assert.equal(selects[i].ariaLabel, expectedSelects[i].label);
+          assert.ok(!seenIds.has(selects[i].id), `Duplicate select id ${selects[i].id}`);
+          seenIds.add(selects[i].id);
+
+          const sel = page.locator(`#${selects[i].id}`);
+          await sel.selectOption(expectedSelects[i].nextVal);
+          assert.equal(await sel.inputValue(), expectedSelects[i].nextVal);
+          if (route !== "/super-admin/expiring") {
+            await sel.selectOption("");
+            assert.equal(await sel.inputValue(), "");
+          } else {
+            await sel.selectOption("30");
+            assert.equal(await sel.inputValue(), "30");
+          }
+        }
+      }
+      assert.ok(recordedQueries.some((q) => q.includes("status=ACTIVE")));
+      assert.ok(recordedQueries.some((q) => q.includes("billingCycle=MONTHLY")));
+      assert.ok(recordedQueries.some((q) => q.includes("7")));
+      pass("REG-P6-036", "All 5 Super Admin filter dropdowns have unique IDs, accessible names, and filter/reset behavior");
+      await ctx.close();
+    }
+
+    // REG-P6-037: BUG-029 — All 14 Super Admin table header (<th>) cells meet >= 4.5:1 contrast in dark & light themes
+    {
+      const userSuper = { _id: "uS", name: "Super Admin", email: "sa@example.com", role: "SUPER_ADMIN", subscriptionStatus: "ACTIVE" };
+      const tokenSuper = makeJwt("uS");
+      const observed = [];
+      for (const theme of ["dark", "light"]) {
+        const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+        const page = await ctx.newPage();
+        await page.route("**/api/v1/**", async (route) => {
+          const url = route.request().url();
+          if (url.includes("/auth/profile")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: userSuper }) });
+          if (url.includes("/super-admin/plans")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ _id: "p1", name: "Starter", monthlyPrice: 499, yearlyPrice: 4999, workerLimit: 15, isActive: true }] }) });
+          if (url.includes("/super-admin/subscriptions")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ _id: "s1", contractor: { name: "Acme", email: "acme@example.com" }, plan: { name: "Starter" }, status: "ACTIVE", billingCycle: "MONTHLY", endDate: "2027-02-01" }] }) });
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+        });
+        await page.addInitScript(({ th, t, u }) => {
+          localStorage.setItem("theme", th);
+          localStorage.setItem("token", t);
+          localStorage.setItem("accessToken", t);
+          localStorage.setItem("refreshToken", "ref-S");
+          localStorage.setItem("user", JSON.stringify(u));
+        }, { th: theme, t: tokenSuper, u: userSuper });
+
+        for (const route of ["/super-admin/subscriptions", "/super-admin/plans"]) {
+          await page.goto(`${baseUrl}${route}`, { waitUntil: "networkidle" });
+          await page.locator("thead th").first().waitFor({ state: "visible", timeout: 10000 });
+          const thRatios = await page.evaluate(() => {
+            const parseRgb = (str) => {
+              const m = str.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/i);
+              return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] !== undefined ? Number(m[4]) : 1] : null;
+            };
+            const lum = ([r, g, b]) => {
+              const srgb = [r, g, b].map((v) => {
+                const c = v / 255;
+                return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+              });
+              return 0.2126 * srgb[0] + 0.7152 * srgb[1] + 0.0722 * srgb[2];
+            };
+            const effBg = (el) => {
+              let cur = el;
+              while (cur) {
+                const p = parseRgb(getComputedStyle(cur).backgroundColor);
+                if (p && p[3] > 0.05) return p.slice(0, 3);
+                cur = cur.parentElement;
+              }
+              return [255, 255, 255];
+            };
+            return Array.from(document.querySelectorAll("thead th")).map((th) => {
+              const fg = parseRgb(getComputedStyle(th).color).slice(0, 3);
+              const bg = effBg(th);
+              const l1 = lum(fg);
+              const l2 = lum(bg);
+              return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+            });
+          });
+          assert.equal(thRatios.length, 7, `Expected 7 <th> headers on ${route}`);
+          for (const r of thRatios) {
+            assert.ok(r >= 4.5, `${theme}:${route} th contrast ${r} < 4.5`);
+          }
+          observed.push(`${theme}:${route.split("/").pop()}=${Number(thRatios[0].toFixed(2))}`);
+        }
+        await ctx.close();
+      }
+      pass("REG-P6-037", `All 14 Super Admin <th> headers >= 4.5:1 across dark & light (${observed.join(", ")})`);
+    }
+
+    // REG-P6-038: BUG-030 — Super Admin mobile drawer ARIA, focus exclusion when closed, focus trap, Escape/backdrop/nav dismissal, resize & reduced-motion
+    {
+      const userSuper = { _id: "uS", name: "Super Admin", email: "sa@example.com", role: "SUPER_ADMIN", subscriptionStatus: "ACTIVE" };
+      const tokenSuper = makeJwt("uS");
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+      const page = await ctx.newPage();
+      await page.route("**/api/v1/**", async (route) => {
+        const url = route.request().url();
+        if (url.includes("/auth/profile")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: userSuper }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+      });
+      await page.addInitScript(({ t, u }) => {
+        localStorage.setItem("theme", "dark");
+        localStorage.setItem("token", t);
+        localStorage.setItem("accessToken", t);
+        localStorage.setItem("refreshToken", "ref-S");
+        localStorage.setItem("user", JSON.stringify(u));
+      }, { t: tokenSuper, u: userSuper });
+
+      await page.goto(`${baseUrl}/super-admin/dashboard`, { waitUntil: "networkidle" });
+      const toggle = page.locator('button[aria-controls="super-admin-sidebar"]');
+      await toggle.waitFor({ state: "visible", timeout: 10000 });
+
+      // Initially closed: aria-expanded="false", sidebar aria-hidden="true", closed links excluded from Tab order
+      assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+      assert.equal(await page.locator("#super-admin-sidebar").getAttribute("aria-hidden"), "true");
+      await toggle.focus();
+      await page.keyboard.press("Shift+Tab");
+      const focusedClosed = await page.evaluate(() => document.activeElement?.closest("#super-admin-sidebar") !== null);
+      assert.equal(focusedClosed, false, "Closed mobile drawer links must not receive Tab/Shift+Tab focus");
+
+      // Open drawer: aria-expanded="true", focus moves into drawer (Close button), body scroll locked, background inert
+      await toggle.click();
+      assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+      await page.locator('button[aria-label="Close navigation menu"]').waitFor({ state: "visible", timeout: 5000 });
+      await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Close navigation menu");
+      const openState = await page.evaluate(() => ({
+        role: document.querySelector("#super-admin-sidebar")?.getAttribute("role"),
+        modal: document.querySelector("#super-admin-sidebar")?.getAttribute("aria-modal"),
+        overflow: document.body.style.overflow,
+      }));
+      assert.equal(openState.role, "dialog");
+      assert.equal(openState.modal, "true");
+      assert.equal(openState.overflow, "hidden");
+
+      // Tab trapping forward & reverse inside open drawer
+      await page.keyboard.press("Shift+Tab");
+      const wrappedToLast = await page.evaluate(() => document.activeElement?.closest("#super-admin-sidebar") !== null && document.activeElement?.textContent?.includes("Logout"));
+      assert.equal(wrappedToLast, true, "Shift+Tab from first drawer item must wrap to Logout inside drawer");
+      await page.keyboard.press("Tab");
+      const wrappedToFirst = await page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Close navigation menu");
+      assert.equal(wrappedToFirst, true, "Tab from last drawer item must wrap to Close button");
+
+      // Escape dismisses drawer and restores focus to toggle + restores body scroll
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => document.querySelector('button[aria-controls="super-admin-sidebar"]')?.getAttribute("aria-expanded") === "false");
+      await page.waitForFunction(() => document.activeElement?.getAttribute("aria-controls") === "super-admin-sidebar");
+      assert.equal(await page.evaluate(() => document.body.style.overflow), "");
+
+      // Repeated open/close + backdrop dismissal restores focus
+      await toggle.click();
+      await page.locator('button[aria-label="Close navigation menu"]').waitFor({ state: "visible", timeout: 5000 });
+      await page.mouse.click(350, 400);
+      await page.waitForFunction(() => document.querySelector('button[aria-controls="super-admin-sidebar"]')?.getAttribute("aria-expanded") === "false");
+      await page.waitForFunction(() => document.activeElement?.getAttribute("aria-controls") === "super-admin-sidebar");
+
+      // Navigation dismissal
+      await toggle.click();
+      await page.locator('nav a[href="/super-admin/plans"]').click();
+      await page.waitForURL("**/super-admin/plans");
+      await page.locator('nav a[href="/super-admin/plans"][aria-current="page"]').waitFor({ state: "attached", timeout: 5000 });
+      assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+
+      // Desktop resize cleanup (390 -> 1024) restores persistent desktop sidebar
+      await page.setViewportSize({ width: 1024, height: 1366 });
+      await page.waitForFunction(() => document.querySelector("#super-admin-sidebar")?.getAttribute("aria-hidden") === null);
+      assert.equal(await page.locator('nav a[href="/super-admin/plans"]').isVisible(), true);
+      pass("REG-P6-038", "Super Admin mobile drawer ARIA, focus exclusion, trap, Escape/backdrop/nav dismissal, and desktop resize verified");
+      await ctx.close();
+    }
+
+    // REG-P6-039: BUG-030 — Nested logout confirmation inside mobile drawer traps focus, layers Escape cleanly, and survives resize
+    {
+      const userSuper = { _id: "uS", name: "Super Admin", email: "sa@example.com", role: "SUPER_ADMIN", subscriptionStatus: "ACTIVE" };
+      const tokenSuper = makeJwt("uS");
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const page = await ctx.newPage();
+      let logoutCalls = 0;
+      const consoleErrors = [];
+      page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
+      await page.route("**/api/v1/**", async (route) => {
+        const url = route.request().url();
+        if (url.includes("/auth/logout")) { logoutCalls += 1; return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) }); }
+        if (url.includes("/auth/profile")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: userSuper }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+      });
+      await page.addInitScript(({ t, u }) => {
+        localStorage.setItem("theme", "dark");
+        localStorage.setItem("token", t);
+        localStorage.setItem("accessToken", t);
+        localStorage.setItem("refreshToken", "ref-S");
+        localStorage.setItem("user", JSON.stringify(u));
+      }, { t: tokenSuper, u: userSuper });
+
+      await page.goto(`${baseUrl}/super-admin/dashboard`, { waitUntil: "networkidle" });
+      const toggle = page.locator('button[aria-controls="super-admin-sidebar"]');
+      await toggle.waitFor({ state: "visible", timeout: 10000 });
+      await toggle.click();
+      await page.locator('button[aria-label="Close navigation menu"]').waitFor({ state: "visible", timeout: 5000 });
+
+      // 1-2. Open logout confirmation inside mobile drawer
+      const logoutTrigger = page.locator("#super-admin-sidebar button", { hasText: "Logout" }).first();
+      await logoutTrigger.click();
+      const confirmDialog = page.locator('[aria-labelledby="super-admin-logout-confirm-title"]');
+      await confirmDialog.waitFor({ state: "visible", timeout: 5000 });
+      assert.equal(await confirmDialog.getAttribute("role"), "dialog");
+      assert.equal(await confirmDialog.getAttribute("aria-modal"), "true");
+
+      // 3-4. Focus moves into confirmation dialog (Cancel) and Tab stays within Cancel <-> Logout
+      await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "Cancel");
+      await page.keyboard.press("Tab");
+      assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), "Logout");
+      await page.keyboard.press("Tab");
+      assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), "Cancel");
+      await page.keyboard.press("Shift+Tab");
+      assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), "Logout");
+
+      // 5-7. First Escape closes ONLY logout confirmation and restores focus to Logout trigger
+      await page.keyboard.press("Escape");
+      await confirmDialog.waitFor({ state: "hidden", timeout: 5000 });
+      assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+      await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "Logout");
+
+      // 8-9. Second Escape closes mobile drawer and restores focus to TopBarToggle
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => document.querySelector('button[aria-controls="super-admin-sidebar"]')?.getAttribute("aria-expanded") === "false");
+      await page.waitForFunction(() => document.activeElement?.getAttribute("aria-controls") === "super-admin-sidebar");
+
+      // Resize while drawer + confirmation are open: no focus inside aria-hidden/inert content
+      await toggle.click();
+      await logoutTrigger.click();
+      await confirmDialog.waitFor({ state: "visible", timeout: 5000 });
+      await page.setViewportSize({ width: 1024, height: 1366 });
+      await page.waitForFunction(() => document.querySelector("#super-admin-sidebar")?.getAttribute("aria-hidden") === null);
+      const focusInHiddenOrInert = await page.evaluate(() => Boolean(document.activeElement?.closest('[aria-hidden="true"], [inert]')));
+      assert.equal(focusInHiddenOrInert, false);
+      assert.equal(logoutCalls, 0);
+      assert.equal(consoleErrors.length, 0);
+      pass("REG-P6-039", "Nested logout confirmation focus trap, layered Escape dismissal, focus restoration, and resize cleanup verified");
       await ctx.close();
     }
 
